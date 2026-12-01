@@ -4,7 +4,7 @@
 -- Other players' names are never stored.
 
 local ADDON, ns = ...
-ns.VERSION = "0.11.0"
+ns.VERSION = "0.12.0"
 ns.SEP = "|"
 
 local MAX_SIGHTINGS, MAX_OWNED, MAX_POSTINGS, MAX_SEEN, MAX_EVENTS, MAX_GOLD = 4000, 400, 300, 400, 20000, 600
@@ -308,6 +308,11 @@ SlashCmdList["WOWFAH"] = function(msg)
     end
   elseif msg == "overlay" or msg:match("^overlay ") or msg == "panel" then
     if ns.OverlayCommand then ns.OverlayCommand(msg:match("^%a+%s*(.*)$")) end
+  elseif msg == "post" then
+    if ns.ShowPostPanel then
+      ns.ShowPostPanel(ns.db.postPanel == false)
+      ns.Print("The posting list beside the auction house is now " .. (ns.db.postPanel and "on." or "off."))
+    end
   elseif msg == "gold" then
     if ns.MoneyLine then
       ns.Print(ns.MoneyLine("session", "This sitting"))
@@ -316,13 +321,17 @@ SlashCmdList["WOWFAH"] = function(msg)
     end
   elseif msg == "bags" then
     if ns.PrintBags then ns.PrintBags() end
+    if ns.ToggleUI and ns.ShowTab then           -- and the full list, in the window
+      if not (WowfahLedgerWindow and WowfahLedgerWindow:IsShown()) then ns.ToggleUI() end
+      ns.ShowTab(2)
+    end
   elseif msg == "crafts" or msg == "craft" then
     if ns.PrintCrafts then ns.PrintCrafts() end
   elseif msg == "guild on" or msg == "guild off" then
     ns.db.guildReply = (msg == "guild on")
     ns.Print("Answering price questions in guild chat is now " .. (ns.db.guildReply and "on. Guild members ask with a question mark and an item link." or "off."))
   elseif msg == "help" then
-    ns.Print("/wowfah (open the ledger), /wowfah overlay (the gold panel), /wowfah gold (gold in and out, in chat), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
+    ns.Print("/wowfah (open the ledger), /wowfah overlay (the gold panel), /wowfah gold (gold in and out, in chat), /wowfah post (the posting list at the auction house), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
   else
     if ns.ToggleUI then ns.ToggleUI() end
   end

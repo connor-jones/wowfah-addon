@@ -336,7 +336,7 @@ check("item stats: units sold", st and st.soldQty, 20)
 check("item stats: average sale each", st and st.soldGross / st.soldQty, 1100)
 local labels = {}
 for _, l in ipairs(ns2.ItemLines(3860)) do labels[#labels + 1] = l[1] end
-check("item lines for a traded, browsed item", table.concat(labels, ","), "You sold,Lowest you saw")
+check("item lines for a traded, browsed item", table.concat(labels, ","), "You sold,Lowest you saw,Your record")
 check("no lines for an item you never touched", #ns2.ItemLines(123456), 0)
 WowfahPrices = { at = time() - 3600, p = { [3860] = 1090 } }
 check("site price shown when the Sync app left one", ns2.SitePrice(3860), 1090)
@@ -367,16 +367,44 @@ do
   check("bags: one kind without a price", a.unpriced, 1)
   check("bags: cloth goes to the vendor", a.vendorBetter[1] and a.vendorBetter[1].qty, 40)
   check("bags: worth is market after the cut plus vendor for the rest", math.floor(a.market + 0.5), math.floor(1090 * 0.95 * 2 + 19 * 40 + 0.5))
+  -- what to do with an item
+  local v = ns2.Verdict(3860)
+  check("verdict: auction when it clearly beats the vendor", v.best, "auction")
+  check("verdict: what one leaves after the cut", v.auction, math.floor(1090 * 0.95))
+  check("verdict: vendor when the cut eats the difference", ns2.Verdict(2589).best, "vendor")
+  check("verdict: nothing known, nothing said", ns2.Verdict(99999), nil)
+  local label, text = ns2.VerdictLine(3860)
+  check("verdict line: label", label, "Best: auction")
+  check("verdict line: says how it sells", text:match("sells fast$") ~= nil, true)
+  check("verdict line: vendor", (ns2.VerdictLine(2589)), "Best: vendor")
+  check("pace: slow", ns2.Pace(0.4), "rarely sells")
+  check("pace: steady", ns2.Pace(6.2), "about 6 sell a day")
+  local savedPrices = WowfahPrices.p[3860]
+  WowfahPrices.p[3860] = { 700, 650, 0.2 }
+  check("verdict: something that rarely sells must beat the vendor by half", ns2.Verdict(3860).best, "vendor")
+  WowfahPrices.p[3860] = savedPrices
+  local plan = ns2.BagPlan({ { id = 3860, qty = 2 }, { id = 2589, qty = 40 }, { id = 99999, qty = 1 },
+    { id = 7001, qty = 3, quality = 0 }, { id = 3860, qty = 1, bound = true } })
+  check("bag plan: best first", plan.rows[1].act .. " " .. plan.rows[1].id, "Auction 3860")
+  check("bag plan: auction total", plan.auction, math.floor(1090 * 0.95) * 2)
+  check("bag plan: vendor total", plan.vendor, 19 * 40)
+  check("bag plan: nothing to say about the unpriced", plan.keep >= 1, true)
+  local planBound = ns2.BagPlan({ { id = 3860, qty = 1, bound = true } })
+  check("bag plan: bound things are not offered", #planBound.rows, 0)
+  ns2.VendorPrice = function(id) return ({ [3860] = 500, [2589] = 19, [7001] = 25 })[id] end
+  local planJunk = ns2.BagPlan({ { id = 7001, qty = 3, quality = 0, bound = true } })
+  check("bag plan: junk is worth what a vendor pays", planJunk.junk, 75)
+  check("bag plan: and is listed for the vendor", planJunk.rows[1] and planJunk.rows[1].act, "Vendor")
   ns2.VendorPrice = oldVendor
 end
 WowfahPrices = nil
 local tipLines = {}
 local fakeTip = { AddDoubleLine = function(_, a, b) tipLines[#tipLines + 1] = a .. "=" .. b end, Show = function() end }
 ns2._tooltip.add(fakeTip, 3860)
-check("tooltip gets the lines", #tipLines, 2)
+check("tooltip gets the lines", #tipLines, 3)
 WowfahLedgerDB.tips = false
 ns2._tooltip.add(fakeTip, 3860)
-check("tooltip lines can be switched off", #tipLines, 2)
+check("tooltip lines can be switched off", #tipLines, 3)
 WowfahLedgerDB.tips = true
 check("posting line names your last sale", ns2.PostingLine(3860):match("^Your last sale ") ~= nil, true)
 -- 0.9.0: the cut by house, what you keep when posting, crafting profit, guild price answers
@@ -460,7 +488,7 @@ check("nothing new straight after an upload code", fresh, 0)
 check("the upload time is kept", last, time())
 local chatBefore = #chat
 ns2.ToggleUI()
-for tab = 1, 8 do ns2.ShowTab(tab) end
+for tab = 1, 10 do ns2.ShowTab(tab) end
 local broke
 for i = chatBefore + 1, #chat do if chat[i]:find("could not") then broke = chat[i] end end
 check("the window builds and every view fills without an error", broke, nil)
@@ -764,7 +792,7 @@ fire("PLAYER_REGEN_DISABLED")
 check("hidden in a fight", panel:IsShown(), false)
 fire("PLAYER_REGEN_ENABLED")
 check("back after it", panel:IsShown(), true)
-check("settings: one list for both screens", #ns.SETTINGS, 6)
+check("settings: one list for both screens", #ns.SETTINGS, 8)
 
 -- write the saved file the way the game would, for the website's parser tests
 local function dump(v, indent)
@@ -835,6 +863,59 @@ local all = ns.MoneyView("session")
 check("the whole day still adds up", all.inTotal - all.outTotal + all.moved, purse - 500000)
 fire("PLAYER_LOGOUT")
 check("the sitting is kept across a reload", db.session and db.session.char, "Thrall-ForeverPvE1")
+-- ---- posting: what came back, the list beside the auction house, the mailbox note, the sold notice ----
+ns.InvalidateData()
+ns.AddEvent("posted", 4306, "Silk Cloth", 20, 4000, 40, 0, 0, 880001)
+ns.AddEvent("expired", 4306, "Silk Cloth", 20, 0, 40, 0, 0, 880001)
+ns.AddEvent("posted", 4306, "Silk Cloth", 20, 4000, 40, 0, 0, 880002)
+ns.AddEvent("expired", 4306, "Silk Cloth", 20, 0, 40, 0, 0, 880002)
+ns.AddEvent("posted", 4306, "Silk Cloth", 20, 4000, 40, 0, 0, 880003)
+ns.AddEvent("cancelled", 4306, "Silk Cloth", 20, 0, 40, 0, 0, 880003)
+local silk
+for _, u in ipairs(ns.Unsold()) do if u.id == 4306 then silk = u end end
+check("unsold: counts what came back", silk and silk.failed, 3)
+check("unsold: and the deposits that went with it", silk and silk.lost, 120)
+check("unsold: never sold in three tries", silk and silk.advice, "Stop posting it: never sold in 3 tries")
+check("record line", ns.RecordLine(4306), "posted 3, sold 0, 3 came back, 1s 20c in deposits lost")
+WowfahPrices = { at = time() - 600, house = "EU Normal Horde", p = { [4306] = { 300, 240, 30 }, [3860] = { 1090, 1000, 42 } } }
+ns.AddEvent("sale", 4306, "Silk Cloth", 20, 5000, 0, 250, 4750, 880004)
+for _, u in ipairs(ns.Unsold()) do if u.id == 4306 then silk = u end end
+check("unsold: with a price list, relist near the lowest listed", silk.advice, "Relist near 2s 40c, the lowest listed")
+C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 3 or 0 end
+C_Container.GetContainerItemInfo = function(_, slot)
+  return ({ { itemID = 4306, stackCount = 20, quality = 1 }, { itemID = 3860, stackCount = 5, quality = 1 }, { itemID = 3860, stackCount = 1, quality = 1, isBound = true } })[slot]
+end
+local bagNow = ns.BagItems(true)
+check("bags: every slot read, bound ones marked", #bagNow .. " " .. tostring(bagNow[3].bound), "3 true")
+local planNow = ns.BagPlan(bagNow)
+check("bags: where to find one of them", planNow.rows[1].bag .. ":" .. planNow.rows[1].slot, "0:1")
+local offered
+ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot } end }
+AuctionHouseFrame = frame()
+AuctionHouseFrame.SetPostItem = function(_, where) offered = where end
+fire("AUCTION_HOUSE_SHOW")
+local pp = WowfahLedgerDB.postPanel
+check("the posting list is on at the auction house", pp, true)
+check("clicking a line puts the item in the sell box", ns._offer(planNow.rows[1]) and (offered.bag .. ":" .. offered.slot), "0:1")
+check("no bag slot, nothing offered", ns._offer({ id = 1 }), false)
+inbox = {
+  { subject = "Auction successful: Silk Cloth", money = 4750, invoice = { type = "seller", name = "Silk Cloth", bid = 5000, buyout = 5000, deposit = 0, cut = 250, count = 20 } },
+  { subject = "Auction expired: Mithril Bar", item = { id = 3860, name = "Mithril Bar", count = 5 } },
+  { subject = "hello", sender = "Bob", money = 5 },
+}
+local waiting = ns.MailWaiting()
+check("mailbox: sales waiting", waiting.sales .. " " .. waiting.gold, "1 4750")
+check("mailbox: what came back", waiting.back, 1)
+check("mailbox: in words", ns.MailLine():match("^Waiting here: 1 sale worth ") ~= nil, true)
+inbox = {}
+check("mailbox: nothing to say about an empty inbox", ns.MailLine(), "")
+fire("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Silk Cloth.")
+check("a sale shows a notice", ns._toast() and ns._toast().text.text, "Silk Cloth. The gold is in your mail")
+WowfahLedgerDB.soldAlert = false
+local before = ns.soldCount
+fire("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Silk Cloth.")
+check("and can be switched off", ns.soldCount, before)
+WowfahLedgerDB.soldAlert = nil
 local t = { 1, 2, 3, 4, 5, 6, 7 }
 ns.Trim(t, 3)
 check("trim keeps the newest", table.concat(t, ","), "5,6,7")

@@ -1,7 +1,7 @@
 -- What your own records say about an item: what you sold it for, what you paid, the lowest price you last saw at the
 -- auction house, what you are still holding and how your own auctions compare. Everything here comes from this
--- computer. The one exception is ns.SitePrice, which reads the short list of prices the wowfah Sync app leaves for the
--- items on your wowfah.com watchlist and in your ledger.
+-- computer. The one exception is ns.SitePrice, which reads the price list the wowfah Sync app leaves for your home
+-- auction house.
 
 local _, ns = ...
 
@@ -15,24 +15,35 @@ local function build()
   local map = {}
   for i = 1, #all do
     local e = all[i]
-    if e.id > 0 and e.qty > 0 and (e.kind == "sale" or e.kind == "purchase") and e.gross > 0 then
+    local traded = (e.kind == "sale" or e.kind == "purchase") and e.gross > 0
+    local posting = e.kind == "posted" or e.kind == "expired" or e.kind == "cancelled"
+    if e.id > 0 and e.qty > 0 and (traded or posting) then
       local s = map[e.id]
       if not s then
-        s = { soldQty = 0, soldGross = 0, nSales = 0, boughtQty = 0, boughtGross = 0, name = e.name }
+        s = { soldQty = 0, soldGross = 0, soldCut = 0, nSales = 0, boughtQty = 0, boughtGross = 0, nPosted = 0, nFailed = 0, lost = 0, name = e.name }
         map[e.id] = s
       end
       if s.name == "" then s.name = e.name end
       if e.kind == "sale" then
-        s.soldQty, s.soldGross, s.nSales = s.soldQty + e.qty, s.soldGross + e.gross, s.nSales + 1
+        s.soldQty, s.soldGross, s.nSales, s.soldCut = s.soldQty + e.qty, s.soldGross + e.gross, s.nSales + 1, s.soldCut + e.cut
         s.lastSale, s.lastSaleAt = e.gross / e.qty, e.ts
-      else
+      elseif e.kind == "purchase" then
         s.boughtQty, s.boughtGross = s.boughtQty + e.qty, s.boughtGross + e.gross
         s.lastBuy, s.lastBuyAt = e.gross / e.qty, e.ts
+      elseif e.kind == "posted" then
+        s.nPosted = s.nPosted + 1
+      else                                    -- came back unsold: the deposit went with it
+        s.nFailed, s.lost = s.nFailed + 1, s.lost + e.deposit
       end
     end
   end
   stats, statsFor = map, all
   return map
+end
+
+function ns.AllItemStats()
+  if not ns.db then return {} end
+  return build()
 end
 
 function ns.ItemStats(itemID)
@@ -67,7 +78,7 @@ function ns.LastSeen(itemID)
   return nil
 end
 
--- ---- prices from wowfah.com for your own watchlist and ledger items (only with the wowfah Sync app) ----
+-- ---- prices from wowfah.com for your home auction house (only with the wowfah Sync app) ----
 -- -> price each, time of the snapshot (or nil). A list older than a day and a half is not shown as current.
 function ns.SitePrice(itemID)
   local t = WowfahPrices
@@ -232,7 +243,8 @@ function ns.Appraise(items)
   return out
 end
 
-function ns.BagItems()
+-- all = true: bound items too, each marked, with its quality (the vendor and bags views want the junk as well)
+function ns.BagItems(all)
   local list = {}
   if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return list end
   for bag = 0, 5 do
@@ -240,8 +252,9 @@ function ns.BagItems()
     for slot = 1, n do
       local info = ns.Try(C_Container.GetContainerItemInfo, bag, slot)
       -- soulbound things cannot be auctioned, so they are left out
-      if type(info) == "table" and info.itemID and not info.isBound then
-        list[#list + 1] = { id = info.itemID, qty = tonumber(info.stackCount) or 1 }
+      if type(info) == "table" and info.itemID and (all or not info.isBound) then
+        list[#list + 1] = { id = info.itemID, qty = tonumber(info.stackCount) or 1, quality = info.quality, bound = info.isBound and true or false,
+          bag = bag, slot = slot }
       end
     end
   end

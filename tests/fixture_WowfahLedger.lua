@@ -1,6 +1,6 @@
 
 WowfahLedgerDB = {
-	["addon"] = "0.11.0",
+	["addon"] = "0.12.0",
 	["auctioneers"] = {
 		["8724:1454"] = "Wrahk|The Barrens|The Crossroads|1794754590",
 	},
@@ -136,6 +136,7 @@ WowfahLedgerDB = {
 		"9001|3860|1794754460|Thrall-ForeverPvE1|1454|1200|20", -- [6]
 		"9002|3860|1794754460|Thrall-ForeverPvE1|1454|1000|20", -- [7]
 	},
+	["postPanel"] = true,
 	["postings"] = {
 		"Strange Dust|10940|20|100|777001|1794754380|3380|20|Thrall-ForeverPvE1", -- [1]
 	},

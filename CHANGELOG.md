@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.12.0
+
+- New: **what to do with an item**. Tooltips now say "Best: auction, you keep X each" or "Best: vendor", from the market
+  price, how many sell a day and the auction house cut. Something that rarely sells has to beat the vendor clearly
+  before the auction house is advised. It needs the wowfah Sync app for the market prices.
+- New: **your own record on the tooltip**: how often you posted an item, how many sold, how many came back and the
+  deposits lost, and what you made on each one you bought and sold again.
+- New: a **Bags** tab in the ledger window: everything in your bags sorted into what to auction and what to vendor,
+  with what each leaves you. `/wowfah bags` opens it.
+- New: **at a vendor**, a line under the window says what your junk sells for and how much in your bags would do
+  better at auction.
+- New: **what is worth posting**, a list beside the auction house of the things in your bags that beat the vendor at
+  auction. Click one to put it in the game's own sell box; you set the price and press Post. The list never posts,
+  buys or cancels anything. `/wowfah post` hides it and brings it back.
+- New: an **Unsold** tab: what came back expired or cancelled, how often, the deposits lost, and a suggestion for each
+  (relist near the lowest listed, vendor it, or stop posting it).
+- New: **at the mailbox**, a line says what is waiting: sales and their gold, purchases, and what came back.
+- New: a **sound and a notice when an auction sells**. Settings switches it off.
+
 ## 0.11.0
 
 - New: **where your gold comes from and goes**. Every change in the gold you carry is filed under a heading: vendor

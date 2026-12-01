@@ -1,12 +1,12 @@
--- The in-game ledger window: your auction profit for today, 7 days, 30 days and all time, then one list with eight
--- views: gold in and out by heading, recent activity, items, days, characters, what you are still holding, your own
--- auctions and deals.
+-- The in-game ledger window: your auction profit for today, 7 days, 30 days and all time, then one list with ten
+-- views: gold in and out by heading, what to do with your bags, recent activity, items, days, characters, what you are still holding, your own
+-- auctions, what came back unsold and deals.
 
 local _, ns = ...
 
 local window
 local ROWS = 10
-local W, H = 664, 486
+local W, H = 724, 486
 local LIST_Y = -186
 
 local VIEWS
@@ -41,6 +41,21 @@ VIEWS = {
       local text = r.net and ((r.amount >= 0 and "+" or "") .. ns.FormatMoney(r.amount)) or ns.FormatMoney(r.amount)
       local colour = r.kind == "Moved" and ns.C.dim or (good and ns.C.up or ns.C.down)
       return "", r.kind, r.label, text, colour, colour
+    end },
+  { tab = "Bags", heads = { "HOW MANY", "DO", "ITEM", "LEAVES YOU" }, empty = "Nothing in your bags has a price. Market prices come from the wowfah Sync app.",
+    rows = function()
+      local plan = ns.BagPlan(ns.BagItems(true))
+      local out = {}
+      if #plan.rows == 0 then return out end
+      out[1] = { head = true, act = "Auction", name = "Everything worth auctioning, after the cut", total = plan.auction }
+      out[2] = { head = true, act = "Vendor", name = "Everything better sold to a vendor", total = plan.vendor }
+      for _, r in ipairs(plan.rows) do out[#out + 1] = r end
+      return out
+    end,
+    line = function(r)
+      local colour = r.act == "Auction" and ns.C.up or ns.C.dim
+      if r.head then return "", r.act, r.name, ns.FormatMoney(r.total), ns.C.brass, colour == ns.C.dim and ns.C.text or colour end
+      return "x" .. r.qty, r.act, r.name .. (r.pace and ("   " .. r.pace) or ""), ns.FormatMoney(r.total), colour, ns.C.text
     end },
   { tab = "Recent", heads = { "WHEN", "WHAT", "ITEM", "AMOUNT" }, empty = "Nothing recorded yet. Collect auction house mail and it will appear here.",
     rows = function() return ns.Recent(200) end,
@@ -80,13 +95,19 @@ VIEWS = {
   { tab = "Holding", heads = { "LEFT", "", "ITEM", "COST" }, empty = "Nothing bought that you have not sold again.",
     rows = function() return ns.Holding() end,
     line = function(h) return h.qty .. " left", "", h.name .. "   paid " .. ns.FormatMoney(h.each) .. " each", ns.FormatMoney(h.cost) end },
-  { tab = "My auctions", heads = { "TIME LEFT", "", "AUCTION", "LOWEST YOU SAW" }, empty = "Open the auction house to list your auctions here.",
+  { tab = "Auctions", heads = { "TIME LEFT", "", "AUCTION", "LOWEST YOU SAW" }, empty = "Open the auction house to list your auctions here.",
     rows = function() return ns.MyAuctions() end,
     line = function(a)
       local low = a.low and (ns.FormatMoney(a.low) .. ", " .. ns.Ago(a.lowAt)) or "not browsed"
       return left(a.left), a.beaten and "Beaten" or (a.low and "Lowest" or ""),
         a.qty .. " x " .. a.name .. "   " .. ns.FormatMoney(a.each) .. " each", low, a.beaten and ns.C.down or ns.C.up,
         a.beaten and ns.C.down or ns.C.text
+    end },
+  { tab = "Unsold", heads = { "CAME BACK", "SOLD", "ITEM", "DEPOSITS LOST" }, empty = "Nothing has come back unsold. Expired and cancelled auctions are listed here with what to do next.",
+    rows = function() return ns.Unsold() end,
+    line = function(u)
+      return u.failed .. " time" .. (u.failed == 1 and "" or "s"), u.sold .. " of " .. math.max(u.posted, u.sold + u.failed),
+        u.name .. "   " .. u.advice, ns.FormatMoney(u.lost), ns.C.down, u.lost > 0 and ns.C.down or ns.C.dim
     end },
   { tab = "Deals", heads = { "BELOW", "", "ITEM", "PROFIT EACH" }, empty = "No deals in the price list. It comes from the wowfah Sync app; /reload loads the newest.",
     rows = function() return ns.Deals() end,
@@ -255,7 +276,7 @@ local function build()
     row.kind:SetWidth(70)
     row.item = ns.Text(list, "small")
     row.item:SetPoint("TOPLEFT", 178, y)
-    row.item:SetWidth(330)
+    row.item:SetWidth(390)
     row.item:SetWordWrap(false)
     row.amount = ns.Text(list, "small")
     row.amount:SetPoint("TOPRIGHT", -12, y)
@@ -311,17 +332,14 @@ local function build()
   sh:SetPoint("TOPLEFT", 10, -9)
   sh:SetText("SETTINGS")
   ns.Rule(settings, -26)
-  f.checks = ns.SettingChecks(settings, 8, -32, 25)
-  local note = ns.Text(settings, "small", C.dim)
-  note:SetPoint("BOTTOMLEFT", 14, 14)
-  note:SetText("Nothing leaves your computer until you upload.")
+  f.checks = ns.SettingChecks(settings, 8, -30, 21)
   local done = ns.Button(settings, "Done", 80, function() settings:Hide() end)
   done:SetPoint("BOTTOMRIGHT", -10, 10)
   f.settings = settings
   return f
 end
 
--- open the window on one of its views (1 gold, 2 recent .. 8 deals)
+-- open the window on one of its views (1 gold, 2 bags, 3 recent .. 10 deals)
 function ns.ShowTab(tab)
   if not window then return end
   window.tab = tab

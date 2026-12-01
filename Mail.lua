@@ -207,11 +207,13 @@ ns.On("MAIL_SHOW", function() reset(); scan() end)
 ns.On("MAIL_INBOX_UPDATE", scan)
 ns.On("MAIL_CLOSED", reset)   -- the inbox reads as empty once closed, so nothing is compared here
 
--- the instant "A buyer has been found for your auction" line: counted for diagnostics only,
--- the sale itself is recorded from the mail so it carries the real price and fees
+-- the instant "A buyer has been found for your auction" line: a notice on screen, and a count for diagnostics.
+-- The sale itself is recorded from the mail so it carries the real price and fees
 ns.On("CHAT_MSG_SYSTEM", function(text)
-  if matchSubject(text, ERR_AUCTION_SOLD_S) then
+  local item = matchSubject(text, ERR_AUCTION_SOLD_S)
+  if item then
     ns.db.debug.soldMessages = (ns.db.debug.soldMessages or 0) + 1
+    if ns.Sold then pcall(ns.Sold, item) end
   end
 end)
 

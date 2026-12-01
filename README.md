@@ -29,6 +29,13 @@ training, mail, trades, auction sales, purchases and deposits). A small panel on
 for this sitting, today or the last seven days; `/wowfah overlay` shows and hides it, and the ledger window has a Gold
 tab with the same figures. It needs nothing else installed.
 
+## What to do with an item
+
+With the Sync app's prices, tooltips say whether an item is better auctioned or sold to a vendor and what each leaves
+you. The ledger window sorts your bags the same way, a list beside the auction house shows what is worth posting (one
+click puts an item in the game's sell box; nothing is ever posted for you), and an Unsold tab says what to do with what
+came back.
+
 ## What it records
 
 | Event | Where it comes from | What is kept |
