@@ -1,13 +1,14 @@
--- The in-game ledger window: your auction profit for today, 7 days, 30 days and all time, then one list with ten
--- views: gold in and out by heading, what to do with your bags, recent activity, items, days, characters, what you are still holding, your own
--- auctions, what came back unsold and deals.
+-- The in-game ledger window: your auction profit for today, 7 days, 30 days and all time, then one list with
+-- twelve views in two rows of tabs. First what to do now: gold in and out, price lookup, your bags, crafts and deals.
+-- Then your records: recent activity, items, days, characters, what you are still holding, your auctions and what
+-- came back unsold.
 
 local _, ns = ...
 
 local window
 local ROWS = 10
-local W, H = 724, 486
-local LIST_Y = -186
+local W, H = 724, 514
+local LIST_Y = -214
 
 local VIEWS
 local KIND = { sale = { "Sold", "up" }, purchase = { "Bought", "down" }, expired = { "Expired", "dim" }, cancelled = { "Cancelled", "dim" } }
@@ -117,6 +118,18 @@ VIEWS = {
     end },
 }
 
+for _, v in ipairs(ns.views or {}) do VIEWS[#VIEWS + 1] = v end
+-- two rows of tabs: what to do now, then your records
+local TAB_ROWS = { { "Gold", "Prices", "Bags", "Crafts", "Deals" }, { "Recent", "Items", "Days", "Characters", "Holding", "Auctions", "Unsold" } }
+local NEEDS_PRICES = { Prices = false, Bags = true, Crafts = true, Deals = true }
+local NO_SYNC = "Market prices come from the free wowfah Sync app: wowfah.com/sync. Install it, then type /reload."
+
+local function tabIndex(name)
+  if type(name) == "number" then return name end
+  for i, v in ipairs(VIEWS) do if v.tab == name then return i end end
+  return 1
+end
+
 function ns.RefreshUI()
   if ns.UpdateBroker then ns.UpdateBroker() end
   if not (window and window:IsShown()) then return end
@@ -136,6 +149,10 @@ function ns.RefreshUI()
   local top = math.max(0, math.min(window.offset[window.tab] or 0, #rows - ROWS))
   window.offset[window.tab] = top
   for i = 1, 4 do window.heads[i]:SetText(view.heads[i]) end
+  if window.search then
+    for _, box in ipairs(window.search) do if view.search then box:Show() else box:Hide() end end
+  end
+  if ns.db then ns.db.tab = view.tab end
   for i, b in ipairs(window.tabs) do
     local on = i == window.tab
     ns.SetBorder(b, on and C.brass or C.line)
@@ -152,9 +169,14 @@ function ns.RefreshUI()
     else
       line.when:SetText(""); line.kind:SetText(""); line.item:SetText(""); line.amount:SetText("")
     end
+    if line.hit then line.hit.e, line.hit.view = e, view end
   end
-  if #rows == 0 then window.rows[1].item:SetText(view.empty) end
-  if #rows > ROWS then
+  if #rows == 0 then
+    window.rows[1].item:SetText((NEEDS_PRICES[view.tab] and type(WowfahPrices) ~= "table") and NO_SYNC or view.empty)
+  end
+  if view.search then
+    window.count:SetText("")           -- the boxes sit where the count would be
+  elseif #rows > ROWS then
     window.count:SetText(string.format("%d to %d of %d. Scroll for more", top + 1, math.min(top + ROWS, #rows), #rows))
   else
     window.count:SetText(view.period and ns.Periods()[window.period][1] or "")
@@ -226,14 +248,19 @@ local function build()
     f.cards[i] = c
   end
 
-  -- one tab per view
-  f.period, f.tab, f.offset, f.tabs = 3, 1, {}, {}
-  local tw = (W - 28 - (#VIEWS - 1) * 4) / #VIEWS
-  for i, v in ipairs(VIEWS) do
-    local b = ns.Button(f, v.tab, tw, function() f.tab = i; ns.RefreshUI() end)
-    b:SetPoint("TOPLEFT", 14 + (i - 1) * (tw + 4), -156)
-    b:SetScript("OnLeave", function(self) ns.SetBorder(self, self.on and C.brass or C.line); ns.Colour(self.label, self.on and C.brass or C.text) end)
-    f.tabs[i] = b
+  -- one tab per view, in two rows; the window opens on the one used last
+  f.period, f.tab, f.offset, f.tabs = 3, tabIndex(ns.db and ns.db.tab or "Gold"), {}, {}
+  for r, names in ipairs(TAB_ROWS) do
+    local tw = (W - 28 - (#names - 1) * 4) / #names
+    for n, name in ipairs(names) do
+      local i = tabIndex(name)
+      if VIEWS[i].tab == name then
+        local b = ns.Button(f, name, tw, function() f.tab = i; ns.RefreshUI() end)
+        b:SetPoint("TOPLEFT", 14 + (n - 1) * (tw + 4), -156 - (r - 1) * 28)
+        b:SetScript("OnLeave", function(self) ns.SetBorder(self, self.on and C.brass or C.line); ns.Colour(self.label, self.on and C.brass or C.text) end)
+        f.tabs[i] = b
+      end
+    end
   end
 
   -- the list
@@ -282,7 +309,72 @@ local function build()
     row.amount:SetPoint("TOPRIGHT", -12, y)
     row.amount:SetWidth(120)
     row.amount:SetJustifyH("RIGHT")
+    -- the whole row can be pointed at and clicked, for the views that have more to say about a row
+    local hit = CreateFrame("Button", nil, list)
+    hit:SetPoint("TOPLEFT", 1, y + 3)
+    hit:SetSize(W - 30, 18)
+    hit:SetScript("OnClick", function(self)
+      if self.e and self.view and self.view.click then pcall(self.view.click, self.e) end
+    end)
+    hit:SetScript("OnEnter", function(self)
+      if not (GameTooltip and self.e and self.view) then return end
+      local id = type(self.e) == "table" and (self.e.id or self.e.out)
+      if self.view.tip then
+        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+        pcall(self.view.tip, self.e, GameTooltip)
+        GameTooltip:Show()
+      elseif type(id) == "number" and id > 0 and not self.e.card and self.view.search then
+        GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+        GameTooltip:AddLine("Click for its prices", 0.6, 0.65, 0.6)
+        GameTooltip:Show()
+      end
+    end)
+    hit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    row.hit = hit
     f.rows[i] = row
+  end
+
+  -- the Prices view: a box to type or drop an item in, and two for the profit sum
+  local function box(width, x, hint, onText)
+    local e = CreateFrame("EditBox", nil, list, "InputBoxTemplate")
+    e:SetSize(width, 18)
+    e:SetPoint("TOPLEFT", x, -5)
+    e:SetAutoFocus(false)
+    e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+    e:SetScript("OnTextChanged", function(self, user) if user ~= false then pcall(onText, self:GetText() or "") end end)
+    local label = ns.Text(list, "small", C.dim)
+    label:SetPoint("BOTTOMLEFT", e, "TOPLEFT", 0, -1)
+    e.hint = hint
+    e:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine(self.hint, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    e:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    e:Hide()
+    return e
+  end
+  local find = box(250, 16, "Type an item's name, or shift-click an item or a link into this box.", function(text) ns.LookupQuery(text) end)
+  local each, many
+  local function sum() ns.LookupPaid(ns.ParseMoney(each:GetText()), tonumber(many:GetText()) or 1) end
+  each = box(90, 430, "What you would pay for one, to see the profit: 12g 50s, or 12.5 for gold.", sum)
+  many = box(50, 560, "How many you would buy.", sum)
+  f.search = { find, each, many }
+  f.find = find
+  -- an item shift-clicked while the box has the cursor goes into the box
+  local function drop(link)
+    if find:IsShown() and find.HasFocus and find:HasFocus() and type(link) == "string" then
+      ns.LookupQuery(link)
+      find:SetText("")
+    end
+  end
+  if hooksecurefunc then
+    if type(ChatEdit_InsertLink) == "function" then hooksecurefunc("ChatEdit_InsertLink", function(link) pcall(drop, link) end) end
+    if type(ChatFrameUtil) == "table" and type(ChatFrameUtil.InsertLink) == "function" then
+      hooksecurefunc(ChatFrameUtil, "InsertLink", function(link) pcall(drop, link) end)
+    end
   end
 
   -- footer: what to do next, without typing anything
@@ -339,10 +431,10 @@ local function build()
   return f
 end
 
--- open the window on one of its views (1 gold, 2 bags, 3 recent .. 10 deals)
+-- open the window on one of its views, by its tab name ("Gold", "Prices", "Bags" ...) or its number
 function ns.ShowTab(tab)
   if not window then return end
-  window.tab = tab
+  window.tab = tabIndex(tab)
   local ok, err = pcall(ns.RefreshUI)
   if not ok then ns.Print("could not show that view (" .. tostring(err) .. ")") end
 end

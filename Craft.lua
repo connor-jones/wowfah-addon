@@ -60,6 +60,73 @@ function ns.Crafts(limit)
   return out
 end
 
+-- every recipe you know in the open profession, the ones that pay and sell first. Losses and recipes with a material
+-- that has no price are listed too, so the list is the whole profession.
+-- { name, out, qty, profit, cost, revenue, sold, missing, reagents = { { id, qty, price } } }
+function ns.CraftList()
+  local out = {}
+  local T = C_TradeSkillUI
+  if not (T and T.GetAllRecipeIDs) then return out end
+  for _, id in ipairs(ns.Try(T.GetAllRecipeIDs) or {}) do
+    local info = T.GetRecipeInfo and ns.Try(T.GetRecipeInfo, id)
+    if type(info) ~= "table" or info.learned ~= false then
+      local recipe = ns.ReadRecipe(id)
+      local p = recipe and #recipe.reagents > 0 and ns.CraftProfit(recipe)
+      if p then
+        local _, _, _, sold = ns.SitePrice(recipe.out)
+        local mats = {}
+        for _, r in ipairs(recipe.reagents) do mats[#mats + 1] = { id = r.id, qty = r.qty, price = ns.SitePrice(r.id) } end
+        out[#out + 1] = { name = recipe.name or (type(info) == "table" and info.name) or ("recipe " .. id), out = recipe.out, qty = recipe.qty,
+          profit = p.profit, cost = p.cost, revenue = p.revenue, sold = sold or 0, missing = p.missing, reagents = mats }
+      end
+    end
+  end
+  -- what pays and sells first: profit weighed by how many sell a day, up to twenty
+  local function score(c) return c.missing > 0 and -1e12 or c.profit * math.min(math.max(c.sold, 0.2), 20) end
+  table.sort(out, function(a, b)
+    local x, y = score(a), score(b)
+    if x ~= y then return x > y end
+    return a.name < b.name
+  end)
+  return out
+end
+
+-- the recipe that makes an item, among those of the profession last opened: { cost, qty, missing } or nil
+local made = {}
+function ns.CraftFor(itemID)
+  return made[itemID]
+end
+
+local function noteRecipes()
+  for _, c in ipairs(ns.CraftList()) do made[c.out] = { cost = c.cost, qty = c.qty, missing = c.missing } end
+end
+ns.On("TRADE_SKILL_SHOW", function() pcall(noteRecipes) end)
+ns.On("TRADE_SKILL_LIST_UPDATE", function() pcall(noteRecipes); if ns.RefreshUI then pcall(ns.RefreshUI) end end)
+
+ns.views = ns.views or {}
+table.insert(ns.views, { tab = "Crafts", prices = true, heads = { "SELLS", "", "RECIPE", "PROFIT EACH CRAFT" },
+  empty = "Open a profession window to list its recipes here with what each costs and makes.",
+  rows = function() return ns.CraftList() end,
+  line = function(c)
+    local sells = c.sold >= 1 and (math.floor(c.sold + 0.5) .. " a day") or "rarely"
+    if c.missing > 0 then
+      return sells, "", c.name .. "   a material has no price", "", ns.C.dim, ns.C.dim
+    end
+    return sells, "", c.name .. "   materials " .. ns.FormatMoney(c.cost) .. ", sells for " .. ns.FormatMoney(c.revenue),
+      (c.profit >= 0 and "" or "-") .. ns.FormatMoney(math.abs(c.profit)), ns.C.dim, c.profit >= 0 and ns.C.up or ns.C.down
+  end,
+  tip = function(c, tt)
+    tt:AddLine(c.name)
+    for _, r in ipairs(c.reagents) do
+      tt:AddDoubleLine(r.qty .. " x " .. (ns.ItemName and ns.ItemName(r.id) or r.id), r.price and ns.FormatMoney(r.price * r.qty) or "no price", 1, 1, 1, 1, 1, 1)
+    end
+    tt:AddDoubleLine("Materials", ns.FormatMoney(c.cost), 0.83, 0.64, 0.30, 1, 1, 1)
+    tt:AddDoubleLine("Sells for, after the cut", ns.FormatMoney(c.revenue), 0.83, 0.64, 0.30, 1, 1, 1)
+    tt:AddLine("Click for the item's prices", 0.6, 0.65, 0.6)
+  end,
+  click = function(c) if ns.LookupSelect then ns.LookupSelect(c.out); ns.ShowTab("Prices") end end,
+})
+
 function ns.PrintCrafts()
   if type(WowfahPrices) ~= "table" then
     ns.Print("No market prices yet. They come from the wowfah Sync app: wowfah.com/sync")

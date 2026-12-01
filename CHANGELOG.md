@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.13.0
+
+- New: a **Prices** tab to look any item up without leaving the game. Type a name, shift-click an item or a link into
+  the box, or pick from your bags. The card shows the market price, the lowest listed, how many sell a day, which way
+  the price has gone this week, whether to auction or vendor it, your own record with it and what it costs to craft.
+  `/wowfah price <name or link>` does the same.
+- New: a **profit sum** on the card. Type what you would pay and how many: it shows what you keep at market after
+  the cut, the profit, and the price you must sell at to break even.
+- New: **week change on tooltips** ("up 12% this week"), and for your own items the lowest and highest price of the
+  last 14 days once the Sync app has them.
+- New: a **Crafts** tab listing every recipe of the open profession with its material cost, what it sells for and
+  the profit, what pays and sells first. Point at a recipe for its materials; click it for the item's prices.
+- The window's tabs are in two rows (what to do now, then your records) and it opens on the tab you used last.
+- A tab that needs market prices now says so, with where to get the wowfah Sync app, in place of an empty list.
+
 ## 0.12.0
 
 - New: **what to do with an item**. Tooltips now say "Best: auction, you keep X each" or "Best: vendor", from the market

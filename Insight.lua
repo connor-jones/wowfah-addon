@@ -79,15 +79,18 @@ function ns.LastSeen(itemID)
 end
 
 -- ---- prices from wowfah.com for your home auction house (only with the wowfah Sync app) ----
--- -> price each, time of the snapshot (or nil). A list older than a day and a half is not shown as current.
+-- -> price each, time of the snapshot, lowest listed, sold a day, price a week ago (or nil). A list older than a day
+-- and a half is not shown as current.
 function ns.SitePrice(itemID)
   local t = WowfahPrices
   if type(t) ~= "table" or type(t.p) ~= "table" or type(t.at) ~= "number" then return nil end
   if time() - t.at > 36 * 3600 then return nil end
   local p = t.p[itemID]
   if type(p) == "number" and p > 0 then return p, t.at end
-  -- { market, lowest, sold a day }
-  if type(p) == "table" and type(p[1]) == "number" and p[1] > 0 then return p[1], t.at, p[2], p[3] end
+  -- { market, lowest, sold a day, market a week ago (0 or missing when it was not selling then) }
+  if type(p) == "table" and type(p[1]) == "number" and p[1] > 0 then
+    return p[1], t.at, p[2], p[3], (type(p[4]) == "number" and p[4] > 0) and p[4] or nil
+  end
   return nil
 end
 

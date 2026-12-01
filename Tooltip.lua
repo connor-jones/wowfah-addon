@@ -24,6 +24,10 @@ function ns.ItemLines(itemID)
     out[#out + 1] = { "Market price", each(site, siteAt) }
     if lowest and lowest > 0 and lowest ~= site then out[#out + 1] = { "Lowest listed", ns.Coins(lowest) } end
     if sold and sold > 0 then out[#out + 1] = { "Sold a day", "about " .. sold } end
+    local week = ns.WeekText and ns.WeekText((ns.WeekChange(itemID)))
+    if week then out[#out + 1] = { "Price", week } end
+    local _, lo, hi = ns.PriceHistory(itemID)
+    if lo then out[#out + 1] = { "14 days", ns.Coins(lo) .. " to " .. ns.Coins(hi) } end
     local label, text = ns.VerdictLine(itemID)
     if label then out[#out + 1] = { label, text } end
   end

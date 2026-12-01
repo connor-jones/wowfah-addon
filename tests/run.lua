@@ -916,6 +916,81 @@ local before = ns.soldCount
 fire("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Silk Cloth.")
 check("and can be switched off", ns.soldCount, before)
 WowfahLedgerDB.soldAlert = nil
+-- ---- looking an item up: search, the card, week change, history and the profit sum ----
+local names = { [4306] = "Silk Cloth", [3860] = "Mithril Bar", [2589] = "Linen Cloth", [7078] = "Essence of Fire" }
+C_Item.GetItemInfo = function(id) local n = names[id]; if n then return n, nil, 1, nil, nil, nil, nil, nil, nil, nil, ({ [4306] = 150, [3860] = 500 })[id] end end
+WowfahPrices = { at = time() - 600, house = "EU Normal Horde",
+  p = { [4306] = { 300, 240, 30, 250 }, [3860] = { 1090, 1000, 42, 1200 }, [7078] = { 50000, 30000, 12 }, [2589] = { 20, 18, 900, 20 } },
+  h = { [4306] = { 250, 260, 255, 270, 280, 300 } } }
+ns._lookup.reset()
+local m4, _, _, _, was4 = ns.SitePrice(4306)
+check("price list: the week-ago price comes fourth", was4, 250)
+check("price list: no week-ago price, nothing returned", select(5, ns.SitePrice(7078)), nil)
+check("week change: up", (ns.WeekChange(4306)), 20)
+check("week change: down", (ns.WeekChange(3860)), -9)
+check("week change: level", ns.WeekText((ns.WeekChange(2589))), "level this week")
+check("week change in words", ns.WeekText(20), "up 20% this week")
+check("week change: unknown", ns.WeekChange(7078), nil)
+local _, lo, hi = ns.PriceHistory(4306)
+check("history for your own items: low and high", lo .. " " .. hi, "250 300")
+check("no history for the rest", ns.PriceHistory(3860), nil)
+local found = ns.FindItems("cloth")
+check("search: by part of a name, best seller first", #found .. " " .. found[1].id, "2 2589")
+check("search: an exact name wins", ns.FindItems("silk cloth")[1].id, 4306)
+check("search: too short to search", #ns.FindItems("s"), 0)
+check("a link picks its item", ns.LookupQuery("|cffffffff|Hitem:3860::::|h[Mithril Bar]|h|r"), 3860)
+check("and it is remembered", WowfahLedgerDB.lookups[1], 3860)
+local function cardLine(id, label)
+  for _, l in ipairs(ns.ItemCard(id)) do if l.label == label then return l end end
+end
+check("card: market price", cardLine(3860, "Market").amount, "10s 90c")
+check("card: week change", cardLine(3860, "This week").amount, "-9%")
+check("card: advice", cardLine(3860, "Best: auction") ~= nil, true)
+check("card: no history, so it points at the site", cardLine(3860, "History") ~= nil, true)
+check("card: history where there is some", cardLine(4306, "14 days").amount, "2s 50c to 3s 0c")
+check("card: your own record", cardLine(4306, "Your record") ~= nil, true)
+check("money as typed: gold and silver", ns.ParseMoney("12g 50s"), 125000)
+check("money as typed: a plain number is gold", ns.ParseMoney("1.5"), 15000)
+check("money as typed: rubbish is nothing", ns.ParseMoney("abc"), 0)
+local flip = ns.Flip(3860, 800, 10)
+check("profit sum: what you keep", flip.keep, math.floor(1090 * 0.95) * 10)
+check("profit sum: profit", flip.profit, math.floor(1090 * 0.95) * 10 - 8000)
+check("profit sum: break even", flip.breakEven, math.ceil(800 / 0.95))
+ns.LookupPaid(800, 10)
+check("card: the profit sum appears once a price is typed", cardLine(3860, "Profit").amount, ns.FormatMoney(flip.profit))
+ns.LookupPaid(0, 1)
+check("card: and goes when it is cleared", cardLine(3860, "Profit"), nil)
+WowfahLedgerDB.tips = true
+local tipLabels = {}
+for _, l in ipairs(ns.ItemLines(4306)) do tipLabels[l[1]] = l[2] end
+check("tooltip: week change", tipLabels["Price"], "up 20% this week")
+check("tooltip: 14 day range", tipLabels["14 days"] ~= nil, true)
+-- crafts: the whole profession, what pays and sells first
+local recipes = {
+  [501] = { name = "Bolt of Silk Cloth", outputItemID = 7078, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagents = { { itemID = 4306 } }, quantityRequired = 4, required = true } } },
+  [502] = { name = "Mithril Thing", outputItemID = 3860, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagents = { { itemID = 7078 } }, quantityRequired = 1, required = true } } },
+  [503] = { name = "Mystery", outputItemID = 2589, quantityMin = 1, quantityMax = 1, reagentSlotSchematics = { { reagents = { { itemID = 99999 } }, quantityRequired = 1, required = true } } },
+}
+C_TradeSkillUI = { GetAllRecipeIDs = function() return { 501, 502, 503 } end, GetRecipeInfo = function() return { learned = true } end,
+  GetRecipeSchematic = function(id) return recipes[id] end }
+local crafts = ns.CraftList()
+check("crafts: every recipe is listed", #crafts, 3)
+check("crafts: the one that pays first", crafts[1].name, "Bolt of Silk Cloth")
+check("crafts: its profit", crafts[1].profit, 50000 * 0.95 - 4 * 300)
+check("crafts: a loss is shown as a loss", crafts[2].profit < 0, true)
+check("crafts: a material without a price goes last", crafts[3].missing, 1)
+fire("TRADE_SKILL_SHOW")
+check("card: what it costs to craft", cardLine(7078, "To craft").amount, "12s 0c each")
+-- the window: tabs by name, the last one remembered, the note when there is no price list
+if not (WowfahLedgerWindow and WowfahLedgerWindow.IsShown and WowfahLedgerWindow:IsShown()) then ns.ToggleUI() end
+ns.ShowTab("Crafts")
+check("the window remembers its tab", WowfahLedgerDB.tab, "Crafts")
+ns.ShowTab("Prices")
+check("tabs can be opened by name", WowfahLedgerDB.tab, "Prices")
+ns._lookup.reset()
+ns.LookupQuery("cloth")
+ns.ShowTab("Prices")
+
 -- ---- gold an hour and a daily target ----
 local secs0 = ns.SessionSeconds()
 local afk = false

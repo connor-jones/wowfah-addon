@@ -4,7 +4,7 @@
 -- Other players' names are never stored.
 
 local ADDON, ns = ...
-ns.VERSION = "0.12.0"
+ns.VERSION = "0.13.0"
 ns.SEP = "|"
 
 local MAX_SIGHTINGS, MAX_OWNED, MAX_POSTINGS, MAX_SEEN, MAX_EVENTS, MAX_GOLD = 4000, 400, 300, 400, 20000, 600
@@ -285,7 +285,8 @@ SlashCmdList["WOWFAHSYNC"] = function() ns.SaveNow() end
 SLASH_WOWFAH1 = "/wowfah"
 SLASH_WOWFAH2 = "/wfl"
 SlashCmdList["WOWFAH"] = function(msg)
-  msg = (msg or ""):lower():match("^%s*(.-)%s*$")
+  local raw = (msg or ""):match("^%s*(.-)%s*$")        -- as typed: an item link must keep its capitals
+  msg = raw:lower()
   if not ns.db then ns.InitDB() end
   if msg == "debug" then
     ns.Debug()
@@ -324,6 +325,19 @@ SlashCmdList["WOWFAH"] = function(msg)
       ns.Print("Set a daily target in gold: /wowfah goal 50")
     end
     if ns.RefreshOverlay then pcall(ns.RefreshOverlay) end
+  elseif msg == "price" or msg == "prices" or raw:lower():match("^pric%a+%s") then
+    local what = raw:match("^%a+%s+(.+)$")
+    if ns.ToggleUI and ns.ShowTab then
+      if not (WowfahLedgerWindow and WowfahLedgerWindow:IsShown()) then ns.ToggleUI() end
+      ns.ShowTab("Prices")
+      if what and ns.LookupQuery then
+        local id = ns.LookupQuery(what)
+        if not id then
+          local found = ns.FindItems(what, 1)
+          if found[1] then ns.LookupSelect(found[1].id) end
+        end
+      end
+    end
   elseif msg == "post" then
     if ns.ShowPostPanel then
       ns.ShowPostPanel(ns.db.postPanel == false)
@@ -339,7 +353,7 @@ SlashCmdList["WOWFAH"] = function(msg)
     if ns.PrintBags then ns.PrintBags() end
     if ns.ToggleUI and ns.ShowTab then           -- and the full list, in the window
       if not (WowfahLedgerWindow and WowfahLedgerWindow:IsShown()) then ns.ToggleUI() end
-      ns.ShowTab(2)
+      ns.ShowTab("Bags")
     end
   elseif msg == "crafts" or msg == "craft" then
     if ns.PrintCrafts then ns.PrintCrafts() end
@@ -347,7 +361,7 @@ SlashCmdList["WOWFAH"] = function(msg)
     ns.db.guildReply = (msg == "guild on")
     ns.Print("Answering price questions in guild chat is now " .. (ns.db.guildReply and "on. Guild members ask with a question mark and an item link." or "off."))
   elseif msg == "help" then
-    ns.Print("/wowfah (open the ledger), /wowfah overlay (the gold panel), /wowfah gold (gold in and out, in chat), /wowfah post (the posting list at the auction house), /wowfah goal 50 (a daily gold target), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
+    ns.Print("/wowfah (open the ledger), /wowfah overlay (the gold panel), /wowfah gold (gold in and out, in chat), /wowfah post (the posting list at the auction house), /wowfah goal 50 (a daily gold target), /wowfah price <name or link> (look an item up), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
   else
     if ns.ToggleUI then ns.ToggleUI() end
   end
