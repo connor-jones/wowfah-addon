@@ -308,6 +308,22 @@ SlashCmdList["WOWFAH"] = function(msg)
     end
   elseif msg == "overlay" or msg:match("^overlay ") or msg == "panel" then
     if ns.OverlayCommand then ns.OverlayCommand(msg:match("^%a+%s*(.*)$")) end
+  elseif msg == "goal" or msg:match("^goal ") then
+    local arg = msg:match("^goal%s+(.*)$") or ""
+    local gold = tonumber(arg)
+    if arg == "off" or gold == 0 then
+      ns.db.goal = nil
+      ns.Print("Daily gold target removed.")
+    elseif gold and gold > 0 then
+      ns.db.goal = math.floor(gold * 10000)
+      ns.Print("Daily target set to " .. ns.FormatMoney(ns.db.goal) .. ". The gold panel shows how far today has got.")
+    elseif ns.GoalProgress and ns.GoalProgress() then
+      local done, net, goal = ns.GoalProgress()
+      ns.Print(string.format("Today: %s of %s (%d%%). /wowfah goal off removes the target.", ns.FormatMoney(net), ns.FormatMoney(goal), math.floor(done * 100 + 0.5)))
+    else
+      ns.Print("Set a daily target in gold: /wowfah goal 50")
+    end
+    if ns.RefreshOverlay then pcall(ns.RefreshOverlay) end
   elseif msg == "post" then
     if ns.ShowPostPanel then
       ns.ShowPostPanel(ns.db.postPanel == false)
@@ -331,7 +347,7 @@ SlashCmdList["WOWFAH"] = function(msg)
     ns.db.guildReply = (msg == "guild on")
     ns.Print("Answering price questions in guild chat is now " .. (ns.db.guildReply and "on. Guild members ask with a question mark and an item link." or "off."))
   elseif msg == "help" then
-    ns.Print("/wowfah (open the ledger), /wowfah overlay (the gold panel), /wowfah gold (gold in and out, in chat), /wowfah post (the posting list at the auction house), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
+    ns.Print("/wowfah (open the ledger), /wowfah overlay (the gold panel), /wowfah gold (gold in and out, in chat), /wowfah post (the posting list at the auction house), /wowfah goal 50 (a daily gold target), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
   else
     if ns.ToggleUI then ns.ToggleUI() end
   end

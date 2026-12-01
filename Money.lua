@@ -395,7 +395,7 @@ ns.On("PLAYER_LOGIN", function()
   -- an interface reload is the same sitting: carry the session over it
   local s = db.session
   if s and s.char == ns.charKey and type(s.cats) == "table" and (time() - (s.seen or 0)) < 300 then
-    session = { start = s.start or time(), cats = s.cats }
+    session = { start = s.start or time(), cats = s.cats, away = s.away }
   else
     session = { start = time(), cats = {} }
   end
@@ -406,7 +406,7 @@ end)
 ns.On("PLAYER_LOGOUT", function()
   local db = ns.db
   if not (db and db.money) then return end
-  if session then db.session = { char = ns.charKey, start = session.start, seen = time(), cats = session.cats } end
+  if session then db.session = { char = ns.charKey, start = session.start, seen = time(), cats = session.cats, away = session.away } end
   ns.Trim(db.moneyLog, MAX_LOG)
   local cutoff = day(time() - KEEP_DAYS * 86400)
   for key in pairs(db.money) do
@@ -416,4 +416,39 @@ ns.On("PLAYER_LOGOUT", function()
 end)
 
 function ns.SessionStart() return session and session.start end
+
+-- time spent away from the keyboard does not count towards gold an hour
+local awaySince
+ns.On("PLAYER_FLAGS_CHANGED", function(unit)
+  if unit ~= "player" or not session then return end
+  local away = UnitIsAFK and ns.Try(UnitIsAFK, "player")
+  if away and not awaySince then
+    awaySince = time()
+  elseif not away and awaySince then
+    session.away = (session.away or 0) + (time() - awaySince)
+    awaySince = nil
+  end
+end)
+
+-- seconds played this sitting, less the time away
+function ns.SessionSeconds()
+  if not session then return 0 end
+  local away = (session.away or 0) + (awaySince and (time() - awaySince) or 0)
+  return math.max(0, time() - session.start - away)
+end
+
+-- net gold an hour this sitting, once there are five minutes to go on (nil before that)
+function ns.SessionRate()
+  local secs = ns.SessionSeconds()
+  if secs < 300 then return nil end
+  return ns.MoneyView("session").net * 3600 / secs
+end
+
+-- today's net against the target you set with /wowfah goal: fraction from 0 to 1, net, target (nil with no target)
+function ns.GoalProgress()
+  local goal = ns.db and tonumber(ns.db.goal)
+  if not (goal and goal > 0) then return nil end
+  local net = ns.MoneyView(ns.StartOfDay(time())).net
+  return math.max(0, math.min(1, net / goal)), net, goal
+end
 ns._money = { onMoney = onMoney, place = place, reset = function() last, hints, open, opened, mailbox, sending, account, lastOther = nil, {}, {}, {}, {}, nil, nil, nil end }

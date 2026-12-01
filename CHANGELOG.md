@@ -18,6 +18,8 @@
   (relist near the lowest listed, vendor it, or stop posting it).
 - New: **at the mailbox**, a line says what is waiting: sales and their gold, purchases, and what came back.
 - New: a **sound and a notice when an auction sells**. Settings switches it off.
+- New: the gold panel shows **gold an hour** for this sitting (time away from the keyboard is left out), and a
+  **daily target** with a bar: `/wowfah goal 50` sets it in gold, `/wowfah goal off` removes it.
 
 ## 0.11.0
 

@@ -916,6 +916,29 @@ local before = ns.soldCount
 fire("CHAT_MSG_SYSTEM", "A buyer has been found for your auction of Silk Cloth.")
 check("and can be switched off", ns.soldCount, before)
 WowfahLedgerDB.soldAlert = nil
+-- ---- gold an hour and a daily target ----
+local secs0 = ns.SessionSeconds()
+local afk = false
+UnitIsAFK = function() return afk end
+afk = true; fire("PLAYER_FLAGS_CHANGED", "player")
+now = now + 1000
+afk = false; fire("PLAYER_FLAGS_CHANGED", "player")
+check("time away is not counted", ns.SessionSeconds(), secs0)
+now = now + 3600
+local rate = ns.SessionRate()
+check("gold an hour over the time played", rate and math.floor(rate + 0.5), math.floor(ns.MoneyView("session").net * 3600 / ns.SessionSeconds() + 0.5))
+check("no target, no progress", ns.GoalProgress(), nil)
+WowfahLedgerDB.goal = 100000
+local done, net, goal = ns.GoalProgress()
+check("target: never below nothing or above all", done >= 0 and done <= 1, true)
+check("target: what it is", goal, 100000)
+WowfahLedgerDB.overlay.period = 2
+ns.RefreshOverlay()
+check("panel: today shows the share of the target", panel.side.text:match("%% of 10g 0s 0c$") ~= nil, true)
+WowfahLedgerDB.overlay.period = 1
+ns.RefreshOverlay()
+check("panel: this sitting shows gold an hour", panel.side.text:match(" an hour$") ~= nil, true)
+WowfahLedgerDB.goal = nil
 local t = { 1, 2, 3, 4, 5, 6, 7 }
 ns.Trim(t, 3)
 check("trim keeps the newest", table.concat(t, ","), "5,6,7")

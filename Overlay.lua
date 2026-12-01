@@ -61,6 +61,22 @@ function ns.RefreshOverlay()
   panel.period:SetText(string.upper(p.label))
   panel.net:SetText(signed(v.net))
   ns.Colour(panel.net, v.net >= 0 and C.up or C.down)
+  -- beside the net: gold an hour for this sitting, or how far today is towards your target
+  local side, share = "", nil
+  if p.key == "session" then
+    local rate = ns.SessionRate()
+    if rate then side = signed(math.floor(rate / 100 + 0.5) * 100) .. " an hour" end
+  elseif p.key == "today" then
+    local done, _, goal = ns.GoalProgress()
+    if done then side, share = math.floor(done * 100 + 0.5) .. "% of " .. ns.FormatMoney(goal), done end
+  end
+  panel.side:SetText(side)
+  if share then
+    panel.bar:SetWidth(math.max(1, (W - 20) * share))
+    panel.bar:Show(); panel.track:Show()
+  else
+    panel.bar:Hide(); panel.track:Hide()
+  end
   local n = 0
   local function put(label, amount, colour, key, head)
     n = n + 1
@@ -152,6 +168,18 @@ local function build()
   f.period:SetPoint("TOPLEFT", 10, -8)
   f.net = ns.Text(f, "big")
   f.net:SetPoint("TOPLEFT", 10, -22)
+  f.side = ns.Text(f, "small", C.dim)
+  f.side:SetPoint("TOPRIGHT", -10, -27)
+  f.side:SetJustifyH("RIGHT")
+  f.track = f:CreateTexture(nil, "ARTWORK")
+  f.track:SetColorTexture(C.line[1], C.line[2], C.line[3], 1)
+  f.track:SetPoint("TOPLEFT", 10, -42)
+  f.track:SetSize(W - 20, 2)
+  f.bar = f:CreateTexture(nil, "OVERLAY")
+  f.bar:SetColorTexture(C.brass[1], C.brass[2], C.brass[3], 1)
+  f.bar:SetPoint("TOPLEFT", 10, -42)
+  f.bar:SetSize(1, 2)
+  f.track:Hide(); f.bar:Hide()
   local mark = f:CreateTexture(nil, "ARTWORK")
   mark:SetSize(14, 14)
   mark:SetPoint("TOPRIGHT", -9, -8)
