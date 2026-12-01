@@ -109,3 +109,38 @@ end
 function ns.Colour(t, colour)
   t:SetTextColor(colour[1], colour[2], colour[3])
 end
+
+-- every on and off choice the addon has, in one list, so the ledger's Settings panel and the game's Options page
+-- always offer the same ones
+ns.SETTINGS = {
+  { label = "Show the gold panel on screen (what came in and went out)",
+    get = function() return ns.db.overlay and ns.db.overlay.shown and true or false end,
+    set = function(on) if ns.ShowOverlay then ns.ShowOverlay(on) end end },
+  { label = "Show prices on item tooltips and when I post an auction",
+    get = function() return ns.db.tips and true or false end, set = function(on) ns.db.tips = on end },
+  { label = "Show the wowfah button on the minimap",
+    get = function() return not (ns.db.minimap and ns.db.minimap.hide) end,
+    set = function(on) if ns.ShowMinimapButton then ns.ShowMinimapButton(on) end end },
+  { label = "Answer price questions in guild chat (a question mark and an item link)",
+    get = function() return ns.db.guildReply and true or false end, set = function(on) ns.db.guildReply = on end },
+  { label = "Share anonymous sale prices with wowfah.com when I upload",
+    get = function() return ns.db.share and true or false end, set = function(on) ns.db.share = on end },
+  { label = "Share what drops where (creatures, nodes, vendors, quests). No character names",
+    get = function() return ns.db.lootShare == true end, set = function(on) if ns.SetLoot then ns.SetLoot(on, true) end end },
+}
+
+-- one tick box per choice, down from `y`; returns them so the owner can set their ticks when it is shown
+function ns.SettingChecks(parent, x, y, step)
+  local out = {}
+  for i, s in ipairs(ns.SETTINGS) do
+    local c = ns.Check(parent, s.label, s.set)
+    c:SetPoint("TOPLEFT", x, y - (i - 1) * (step or 26))
+    c.setting = s
+    out[i] = c
+  end
+  return out
+end
+
+function ns.SyncChecks(checks)
+  for _, c in ipairs(checks or {}) do c:SetChecked(c.setting.get()) end
+end

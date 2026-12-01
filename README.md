@@ -22,6 +22,13 @@ for your own auction house about every half hour. Type `/reload` to load the new
 Without the app, tooltips still show your own sale and purchase prices and the lowest price you last browsed.
 The addon only shows prices. It never sets a price, posts, buys or cancels anything.
 
+## Gold in and out
+
+Every change in the gold you carry is filed under a heading (vendor sales, repairs, quests, looted coin, flights,
+training, mail, trades, auction sales, purchases and deposits). A small panel on screen shows what came in and went out
+for this sitting, today or the last seven days; `/wowfah overlay` shows and hides it, and the ledger window has a Gold
+tab with the same figures. It needs nothing else installed.
+
 ## What it records
 
 | Event | Where it comes from | What is kept |

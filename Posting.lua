@@ -7,8 +7,8 @@ local pending   -- the posting waiting for its auction id from AUCTION_HOUSE_AUC
 
 local function remember(itemID, name, qty, total, deposit, duration)
   if not name or name == "" then return end
-  -- name|itemID|qty|deposit|auctionID|time|total
-  local row = ns.Row(name, itemID or 0, qty or 1, deposit or 0, 0, time(), total or 0)
+  -- name|itemID|qty|deposit|auctionID|time|total|left|character
+  local row = ns.Row(name, itemID or 0, qty or 1, deposit or 0, 0, time(), total or 0, qty or 1, ns.charKey or "")
   table.insert(ns.db.postings, row)
   pending = { index = #ns.db.postings, name = name, itemID = itemID or 0, qty = qty or 1, total = total or 0, deposit = deposit or 0 }
   -- the auction length goes on the end of the row, so the website can tell which length pays which deposit
@@ -21,6 +21,12 @@ local function itemInfo(location)
   local itemID = ns.Try(C_Item.GetItemID, location)
   local name = ns.Try(C_Item.GetItemName, location)
   if (not name) and itemID then name = ns.Try(C_Item.GetItemNameByID, itemID) end
+  -- the hook runs once the auction is up, when the item may have left its bag slot: fall back on what was last
+  -- put in the sell frame
+  local s = ns.sellItem
+  if not (itemID and name) and s and (time() - s.at) < 600 then
+    itemID, name = itemID or s.id, name or s.name
+  end
   return itemID, name
 end
 
@@ -52,7 +58,8 @@ ns.On("AUCTION_HOUSE_AUCTION_CREATED", function(auctionID)
   if not (pending and auctionID) then return end
   local list = ns.db.postings
   if list[pending.index] then
-    list[pending.index] = ns.Row(pending.name, pending.itemID, pending.qty, pending.deposit, auctionID, time(), pending.total)
+    list[pending.index] = ns.Row(pending.name, pending.itemID, pending.qty, pending.deposit, auctionID, time(), pending.total,
+      pending.qty, ns.charKey or "")
   end
   -- and to the "posted" row, so the website can tell which of your auctions are still up
   local ev = ns.db.events[pending.event]

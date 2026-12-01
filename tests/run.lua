@@ -41,7 +41,17 @@ GetRealmName = function() return "Forever PvE 1" end
 GetCurrentRegion = function() return 3 end
 UnitFactionGroup = function() return "Horde" end
 GetBuildInfo = function() return "1.60.1", "70938", "Nov 2026", 16001 end
-Enum = { GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 }, CompressionMethod = { Deflate = 0 } }
+Enum = { GameRule = { PvPRuleset = 1, RPRuleset = 2, HardcoreRuleset = 3 }, CompressionMethod = { Deflate = 0 },
+  PlayerInteractionType = { Merchant = 5, TaxiNode = 6, Trainer = 7, Banker = 8, MailInfo = 17, Auctioneer = 21 } }
+-- things that move gold, so the addon can hook them
+local repairMode, sendMoney = false, 0
+RepairAllItems = function() end
+InRepairMode = function() return repairMode end
+TakeTaxiNode = function() end
+BuyTrainerService = function() end
+SendMail = function() end
+GetSendMailMoney = function() return sendMoney end
+C_Bank = { PurchaseBankTab = function() end }
 C_GameRules = { IsGameRuleActive = function(r) return r == 1 end }
 C_Map = { GetBestMapForUnit = function() return 1454 end }
 AUCTION_EXPIRED_MAIL_SUBJECT = "Auction expired: %s"
@@ -58,7 +68,7 @@ end
 local function nstacks(m) local n = 0; for _ in pairs(stacks(m)) do n = n + 1 end; return n end
 GetInboxHeaderInfo = function(i)
   local m = inbox[i]; if not m then return nil end
-  return nil, nil, "Auction House", m.subject, m.money or 0, 0, m.daysLeft or 29.5, nstacks(m)
+  return nil, nil, m.sender or "Auction House", m.subject, m.money or 0, m.cod or 0, m.daysLeft or 29.5, nstacks(m)
 end
 GetInboxInvoiceInfo = function(i)
   local m = inbox[i]; if not (m and m.invoice) then return nil end
@@ -450,7 +460,7 @@ check("nothing new straight after an upload code", fresh, 0)
 check("the upload time is kept", last, time())
 local chatBefore = #chat
 ns2.ToggleUI()
-for tab = 1, 6 do ns2.ShowTab(tab) end
+for tab = 1, 8 do ns2.ShowTab(tab) end
 local broke
 for i = chatBefore + 1, #chat do if chat[i]:find("could not") then broke = chat[i] end end
 check("the window builds and every view fills without an error", broke, nil)
@@ -483,7 +493,7 @@ SlashCmdList["WOWFAH"]("export")
 local code = ns2.BuildExport()
 check("plain export prefix when no compressor", code:sub(1, 5), "WFL0:")
 check("export has events", select(2, code:gsub("\nE|", "")), #WowfahLedgerDB.events)
-check("export header carries share flag", code:match("^WFL0:V|1|[%d%.]+|(%d)|"), "0")
+check("export header carries share flag", code:match("^WFL0:V|2|[%d%.]+|(%d)|"), "0")
 ns2.frame.onOnEvent(ns2.frame, "PLAYER_LOGOUT")
 
 -- ---- loot: nothing is recorded until the player says yes ----
@@ -575,7 +585,7 @@ fire("AUCTION_HOUSE_SHOW")
 check("auctioneer row", db.auctioneers["8724:1454"] ~= nil, true)
 -- export carries the loot only while sharing is on
 local lines = table.concat(ns.BuildLines(), "\n")
-check("export header has loot flag and install", lines:match("^V|1|[%d%.]+|%d|%d+|1|(%x+)"), db.install)
+check("export header has loot flag and install", lines:match("^V|2|[%d%.]+|%d|%d+|1|(%x+)"), db.install)
 check("export loot line", lines:find("L|c|3273|1454|0|Kolkar Stormer|The Barrens|The Crossroads||12|normal||3", 1, true) ~= nil, true)
 check("export item line", lines:find("I|c|3273|1454|0|2589|2|3|0", 1, true) ~= nil, true)
 check("export vendor item line", lines:find("N|3489|2320|10|1|-1|0", 1, true) ~= nil, true)
@@ -647,6 +657,115 @@ check("and shown again", db.minimap.hide, false)
 check("today line", ns.TodayLine():match("^Today: profit ") ~= nil, true)
 fire("AUCTION_HOUSE_SHOW"); fire("MAIL_SHOW")
 
+-- ---- gold in and out: a scripted day, which must add up to the change in the purse ----
+local purse = 500000
+GetMoney = function() return purse end
+local function gold(change) purse = purse + change; fire("PLAYER_MONEY") end
+local function heading(cat)
+  local c = ns.MoneyTotals("session")[cat]
+  return c and (c.inn .. "/" .. c.out) or "0/0"
+end
+local PIT = Enum.PlayerInteractionType
+fire("MAIL_CLOSED"); fire("AUCTION_HOUSE_CLOSED")      -- left open by the checks above
+now = now + 10
+fire("PLAYER_MONEY")
+check("the first reading only sets the starting point", next(ns.MoneyTotals("session")), nil)
+fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", PIT.Merchant)
+gold(1500)
+check("selling to a vendor", heading("vendor_sell"), "1500/0")
+gold(-200)
+check("buying from a vendor", heading("vendor_buy"), "0/200")
+RepairAllItems()
+gold(-800)
+check("repair all", heading("repair"), "0/800")
+RepairAllItems(true)
+repairMode = true
+gold(-60)
+repairMode = false
+check("repairing one piece", heading("repair"), "0/860")
+fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", PIT.Merchant)
+gold(40)
+check("gold that lands just after the vendor closes still counts as the vendor", heading("vendor_sell"), "1540/0")
+now = now + 10
+fire("QUEST_TURNED_IN", 123, 0, 2500)
+gold(2500)
+check("quest gold, told before it arrives", heading("quest"), "2500/0")
+now = now + 10
+gold(700)
+check("gold with no reason yet", heading("other"), "700/0")
+fire("QUEST_TURNED_IN", 124, 0, 700)
+check("quest gold, told after it arrived", heading("quest"), "3200/0")
+check("and taken back out of other", heading("other"), "0/0")
+now = now + 10
+fire("LOOT_OPENED"); gold(37); fire("LOOT_CLOSED")
+check("coin from a corpse", heading("loot"), "37/0")
+now = now + 10
+gold(12); fire("CHAT_MSG_MONEY", "hidden")
+check("a share of group coin", heading("loot"), "49/0")
+now = now + 10
+fire("TAXIMAP_OPENED"); TakeTaxiNode(3); fire("TAXIMAP_CLOSED")
+now = now + 4
+gold(-110)
+check("a flight", heading("flight"), "0/110")
+now = now + 10
+fire("TRAINER_SHOW"); BuyTrainerService(1); gold(-5000); fire("TRAINER_CLOSED")
+check("training", heading("train"), "0/5000")
+now = now + 10
+fire("TRADE_SHOW"); gold(-400); fire("TRADE_CLOSED"); gold(90)
+check("a trade, both ways", heading("trade"), "90/400")
+now = now + 10
+fire("PLAYER_INTERACTION_MANAGER_FRAME_SHOW", PIT.Banker)
+C_Bank.PurchaseBankTab(); gold(-10000)
+check("a bank tab", heading("bank"), "0/10000")
+now = now + 10
+fire("ACCOUNT_MONEY"); gold(-20000)
+check("gold put in the account bank is moved, not spent", heading("transfer"), "0/20000")
+fire("PLAYER_INTERACTION_MANAGER_FRAME_HIDE", PIT.Banker)
+now = now + 10
+gold(5)
+check("what cannot be placed is other", heading("other"), "5/0")
+local view = ns.MoneyView("session")
+check("in, out and moved add up to the change in the purse", view.inTotal - view.outTotal + view.moved, purse - 500000)
+check("largest income first", view.income[1].label, "Quests")
+check("largest spending first", view.spending[1].label, "Bank")
+check("other is a sliver of the total", view.otherShare < 0.01, true)
+check("today holds the same as the sitting", ns.MoneyView(ns.StartOfDay(now)).net, view.net)
+check("nothing before today", ns.MoneyView(0).net, view.net)
+check("the list of changes, newest first", ns.MoneyLog(nil, 1)[1].cat, "other")
+check("changes under one heading", #ns.MoneyLog("repair"), 2)
+local mlines = table.concat(ns.BuildLines(), "\n")
+check("upload carries a line per day, character and heading", mlines:match("\nY|%d+|Thrall%-ForeverPvE1|quest|3200|0") ~= nil, true)
+check("gold in chat", ns.MoneyLine("session", "This sitting"):match("^This sitting: ") ~= nil, true)
+SlashCmdList["WOWFAH"]("gold")
+-- the panel
+local panel = ns._overlay.panel()
+check("the gold panel is on for a new install", panel ~= nil and panel:IsShown(), true)
+check("panel: net for today", panel.net.text, (view.net >= 0 and "+" or "") .. ns.FormatMoney(view.net))
+check("panel: first line is what came in", panel.lines[1].name.text, "In")
+check("panel: then the largest heading", panel.lines[2].name.text, "  Quests")
+local shown = 0
+for _, l in ipairs(panel.lines) do if l:IsShown() then shown = shown + 1 end end
+check("panel: never more lines than it has room for", shown <= 9, true)
+panel.onOnMouseUp(panel, "LeftButton")
+check("panel: a click moves to the next period", panel.period.text, "7 DAYS")
+panel.onOnMouseUp(panel, "RightButton")
+check("panel: right-click folds it to one line", panel.lines[1]:IsShown(), false)
+panel.onOnMouseUp(panel, "RightButton")
+ns.OverlayCommand("")
+check("/wowfah overlay hides it", panel:IsShown(), false)
+ns.OverlayCommand("scale 3")
+check("scale is kept sensible", db.overlay.scale, 1.6)
+ns.OverlayCommand("")
+check("and shows it again", panel:IsShown(), true)
+SlashCmdList["WOWFAH"]("overlay lock")
+check("the typed command reaches the panel", db.overlay.locked, true)
+SlashCmdList["WOWFAH"]("overlay unlock")
+fire("PLAYER_REGEN_DISABLED")
+check("hidden in a fight", panel:IsShown(), false)
+fire("PLAYER_REGEN_ENABLED")
+check("back after it", panel:IsShown(), true)
+check("settings: one list for both screens", #ns.SETTINGS, 6)
+
 -- write the saved file the way the game would, for the website's parser tests
 local function dump(v, indent)
   if type(v) == "table" then
@@ -666,6 +785,59 @@ local f = io.open("tests/fixture_WowfahLedger.lua", "w")
 f:write("\nWowfahLedgerDB = " .. dump(WowfahLedgerDB, "") .. "\n")
 f:close()
 local c = io.open("tests/fixture_export.txt", "w"); c:write(code); c:close()
+
+-- ---- gold through the mailbox and the auction house (after the saved file is written: these add ledger rows) ----
+now = now + 20
+inbox = {
+  { subject = "Auction successful: Mithril Bar", money = 9500, invoice = { type = "seller", name = "Mithril Bar", bid = 10000, buyout = 10000, deposit = 0, cut = 500, count = 1 } },
+  { subject = "hello", sender = "Bob", money = 300 },
+  { subject = "for you", sender = "Thrall", money = 1000 },
+  { subject = "parcel", sender = "Bob", cod = 250, item = { id = 2589, name = "Linen Cloth", count = 1 } },
+}
+fire("MAIL_SHOW"); fire("MAIL_INBOX_UPDATE")
+TakeInboxMoney(1); gold(9500)
+check("gold from a sale", heading("ah_sale"), "9500/0")
+fire("MAIL_INBOX_UPDATE")
+TakeInboxMoney(2); gold(300)
+check("gold a player sent", heading("mail"), "300/0")
+fire("MAIL_INBOX_UPDATE")
+TakeInboxMoney(3); gold(1000)
+check("gold from your own character is moved", heading("transfer"), "1000/20000")
+fire("MAIL_INBOX_UPDATE")
+TakeInboxItem(4, 1); gold(-250)
+check("paying for a parcel", heading("mail"), "300/250")
+sendMoney = 2000
+SendMail("Bob"); gold(-2030)
+check("gold sent to a player", heading("mail"), "300/2250")
+check("and its postage", heading("postage"), "0/30")
+sendMoney = 500
+SendMail("Thrall"); gold(-530)
+check("gold sent to your own character is moved", heading("transfer"), "1000/20500")
+sendMoney = 0
+SendMail("Bob"); gold(-30)
+check("a letter costs only postage", heading("postage"), "0/90")
+fire("MAIL_CLOSED")
+now = now + 10
+fire("AUCTION_HOUSE_SHOW")
+C_AuctionHouse.PostItem({ id = 3860, name = "Mithril Bar" }, 2, 1, nil, 12000); gold(-150)
+check("a deposit", heading("ah_dep"), "0/150")
+now = now + 10
+gold(-900)
+check("a purchase", heading("ah_buy"), "0/900")
+fire("AUCTION_HOUSE_CLOSED")
+local posted = db.postings[#db.postings]
+check("a posting says whose it is", posted:match("|Thrall%-ForeverPvE1$") ~= nil, true)
+ns.charKey = "Alt-ForeverPvE1"
+check("another character's mail does not use it up", ns.TakePosting("Mithril Bar", 1, 12000), 0)
+ns.charKey = "Thrall-ForeverPvE1"
+check("its own character's does", ns.TakePosting("Mithril Bar", 1, 12000), 3860)
+local all = ns.MoneyView("session")
+check("the whole day still adds up", all.inTotal - all.outTotal + all.moved, purse - 500000)
+fire("PLAYER_LOGOUT")
+check("the sitting is kept across a reload", db.session and db.session.char, "Thrall-ForeverPvE1")
+local t = { 1, 2, 3, 4, 5, 6, 7 }
+ns.Trim(t, 3)
+check("trim keeps the newest", table.concat(t, ","), "5,6,7")
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

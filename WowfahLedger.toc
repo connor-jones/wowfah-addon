@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: wowfah Ledger
-## Notes: Auction house prices on tooltips, deals, crafting profit and a ledger of your sales, purchases and fees. From wowfah.com.
+## Notes: Where your gold comes from and goes, auction house prices on tooltips, deals, crafting profit and a ledger of your sales. From wowfah.com.
 ## Author: wowfah.com
-## Version: 0.10.0
+## Version: 0.11.0
 ## X-Website: https://wowfah.com/addon
 ## X-License: MIT
 ## X-Curse-Project-ID: 1810693
@@ -19,6 +19,7 @@ Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 SyncApp.lua
 Core.lua
 Data.lua
+Money.lua
 Mail.lua
 Posting.lua
 Prices.lua
@@ -28,6 +29,7 @@ Guild.lua
 Loot.lua
 Style.lua
 Export.lua
+Overlay.lua
 UI.lua
 Tooltip.lua
 Launch.lua

@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.11.0
+
+- New: **where your gold comes from and goes**. Every change in the gold you carry is filed under a heading: vendor
+  sales and purchases, repairs, quests, looted coin, flights, training, mail, trades, postage, the bank, and auction
+  sales, purchases and deposits. Gold moved to your own characters or the account bank is counted as moved, not as
+  income or spending. Nothing is read from chat, so the totals always add up to the real change.
+- New: **the gold panel**, a small box you can leave on screen with what came in and went out for this sitting, today
+  or the last seven days. Click it to change the period, right-click to fold it to one line, drag it anywhere. Point at
+  a heading to see the latest changes under it. It hides during a fight. `/wowfah overlay` shows and hides it;
+  `/wowfah overlay lock`, `scale`, `alpha`, `combat` and `reset` adjust it. Key bindings for the panel and the ledger are
+  in the game's key binding list under AddOns.
+- New: a **Gold** tab in the ledger window with the same breakdown for today, 7 days, 30 days and all time, and
+  `/wowfah gold` for the totals in chat. The minimap button and bar entry show today's gold; shift-click the button for
+  the panel.
+- wowfah.com/ledger shows the same breakdown once you upload. It is private to your account.
+- Postings now belong to the character who made them, so mail on one character no longer uses up a posting made by
+  another. The item is remembered when it goes into the sell frame, so a posting is recorded even when the game has
+  already taken the item out of your bags.
+- The ledger's Settings panel and the game's Options page now offer the same choices.
+
 ## 0.10.0
 
 - Postings now record the auction length you chose, so wowfah.com can work out which length pays which deposit.

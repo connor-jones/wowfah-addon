@@ -1,9 +1,10 @@
--- wowfah Ledger: records your auction house sales, purchases, expired and cancelled auctions.
+-- wowfah Ledger: records where your gold comes from and goes, and your auction house sales, purchases, expired
+-- and cancelled auctions.
 -- Nothing leaves your computer unless you upload the saved file or paste an export code at wowfah.com.
 -- Other players' names are never stored.
 
 local ADDON, ns = ...
-ns.VERSION = "0.10.0"
+ns.VERSION = "0.11.0"
 ns.SEP = "|"
 
 local MAX_SIGHTINGS, MAX_OWNED, MAX_POSTINGS, MAX_SEEN, MAX_EVENTS, MAX_GOLD = 4000, 400, 300, 400, 20000, 600
@@ -38,11 +39,13 @@ function ns.Row(...)
   return table.concat(parts, ns.SEP)
 end
 
+-- keep the newest `max` rows of a list
 function ns.Trim(list, max)
-  local extra = #list - max
-  if extra > 0 then
-    for _ = 1, extra do table.remove(list, 1) end
-  end
+  local n = #list
+  local extra = n - max
+  if extra <= 0 then return end
+  for i = 1, max do list[i] = list[i + extra] end
+  for i = n, max + 1, -1 do list[i] = nil end
 end
 
 function ns.FormatMoney(copper)
@@ -61,8 +64,12 @@ end
 function ns.InitDB()
   WowfahLedgerDB = WowfahLedgerDB or {}
   local db = WowfahLedgerDB
-  db.v = 1
+  -- v2 (0.11.0): gold by heading (money, moneyLog) and the overlay's settings. Older files need nothing changed.
+  db.v = 2
   db.addon = ns.VERSION
+  db.money = db.money or {}        -- "day|character|heading" -> "in|out", every change in the gold you carry
+  db.moneyLog = db.moneyLog or {}  -- the latest changes: "time|character|heading|amount|note"
+  db.overlay = db.overlay or {}    -- the small gold panel: shown, where, which period
   if db.share == nil then db.share = true end   -- share anonymous sale prices with wowfah.com
   db.chars = db.chars or {}        -- charKey -> "region|faction|pvp|rp|hc|project|lastSeen"
   db.events = db.events or {}      -- sales, purchases, expired, cancelled, posted (one row each)
@@ -221,6 +228,21 @@ function ns.Debug()
   end
   hasLoot[#hasLoot + 1] = "C_MerchantFrame=" .. ((C_MerchantFrame and C_MerchantFrame.GetItemInfo) and "yes" or "no")
   put("lootApis", table.concat(hasLoot, " "))
+  local types, seen = Enum and Enum.PlayerInteractionType, {}
+  for _, name in ipairs({ "Merchant", "MailInfo", "Auctioneer", "Banker", "Trainer", "TaxiNode", "GuildBanker" }) do
+    seen[#seen + 1] = name .. "=" .. tostring(types and types[name])
+  end
+  put("interaction", table.concat(seen, " "))
+  local moneyApis = {}
+  for _, name in ipairs({ "GetMoney", "RepairAllItems", "GetRepairAllCost", "InRepairMode", "TakeTaxiNode", "BuyTrainerService", "SendMail",
+    "GetSendMailMoney", "GetPlayerTradeMoney" }) do
+    moneyApis[#moneyApis + 1] = name .. "=" .. (_G[name] and "yes" or "no")
+  end
+  put("moneyApis", table.concat(moneyApis, " "))
+  if ns.MoneyView then
+    local v = ns.MoneyView(0)
+    put("money", "in=" .. v.inTotal .. " out=" .. v.outTotal .. " other=" .. v.other .. " share=" .. string.format("%.3f", v.otherShare))
+  end
   put("lastInvoice", ns.db.debug.lastInvoice or "")
   put("lastError", ns.db.debug.lastError or "")
   put("time", time())
@@ -284,6 +306,14 @@ SlashCmdList["WOWFAH"] = function(msg)
       ns.ShowMinimapButton(ns.db.minimap and ns.db.minimap.hide and true or false)
       ns.Print("The minimap button is now " .. (ns.db.minimap.hide and "hidden. Type /wowfah minimap to bring it back." or "shown."))
     end
+  elseif msg == "overlay" or msg:match("^overlay ") or msg == "panel" then
+    if ns.OverlayCommand then ns.OverlayCommand(msg:match("^%a+%s*(.*)$")) end
+  elseif msg == "gold" then
+    if ns.MoneyLine then
+      ns.Print(ns.MoneyLine("session", "This sitting"))
+      ns.Print(ns.MoneyLine(ns.StartOfDay(time()), "Today"))
+      ns.Print(ns.MoneyLine(ns.StartOfDay(time()) - 6 * 86400, "7 days"))
+    end
   elseif msg == "bags" then
     if ns.PrintBags then ns.PrintBags() end
   elseif msg == "crafts" or msg == "craft" then
@@ -292,7 +322,7 @@ SlashCmdList["WOWFAH"] = function(msg)
     ns.db.guildReply = (msg == "guild on")
     ns.Print("Answering price questions in guild chat is now " .. (ns.db.guildReply and "on. Guild members ask with a question mark and an item link." or "off."))
   elseif msg == "help" then
-    ns.Print("/wowfah (open the ledger), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
+    ns.Print("/wowfah (open the ledger), /wowfah overlay (the gold panel), /wowfah gold (gold in and out, in chat), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
   else
     if ns.ToggleUI then ns.ToggleUI() end
   end

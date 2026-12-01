@@ -96,6 +96,10 @@ local function showFor(sellFrame, location)
     helpText[sellFrame] = t
   end
   local itemID = location and C_Item and C_Item.GetItemID and ns.Try(C_Item.GetItemID, location)
+  -- remembered for the posting record: once the auction is up the item has left the bag and cannot be read
+  if itemID then
+    ns.sellItem = { id = itemID, name = ns.Try(C_Item.GetItemName, location) or ns.Try(C_Item.GetItemNameByID, itemID), at = time() }
+  end
   t:SetText(ns.db and ns.db.tips and ns.PostingLine(itemID) or "")
 end
 

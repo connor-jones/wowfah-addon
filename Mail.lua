@@ -26,9 +26,11 @@ ns.MatchSubject = matchSubject
 -- Returns item id, quantity posted, the share of the deposit that goes with this quantity, auction id.
 function ns.TakePosting(itemName, qty, unitPrice)
   local list, pick = ns.db.postings, nil
+  local me = ns.charKey
   for i = 1, #list do
-    local name, _, posted, _, _, _, total, left = list[i]:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|?([^|]*)")
-    if name == itemName then
+    local name, _, posted, _, _, _, total, left, who = list[i]:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)|?([^|]*)|?([^|]*)")
+    -- a posting belongs to the character who made it (rows from before 0.11.0 do not say, and match anyone)
+    if name == itemName and (who == nil or who == "" or not me or who == me) then
       pick = pick or i   -- oldest first unless the price, or the quantity still unsold, points at another
       posted, total = tonumber(posted) or 1, tonumber(total) or 0
       if unitPrice then
@@ -49,7 +51,7 @@ function ns.TakePosting(itemName, qty, unitPrice)
   if left <= 0 then
     table.remove(list, pick)
   else
-    list[pick] = ns.Row(f[1], f[2], f[3], f[4], f[5], f[6], f[7], left)
+    list[pick] = ns.Row(f[1], f[2], f[3], f[4], f[5], f[6], f[7], left, f[9] or "")
   end
   return tonumber(f[2]) or 0, posted, share, tonumber(f[5]) or 0
 end

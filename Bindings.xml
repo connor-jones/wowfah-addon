@@ -1,0 +1,8 @@
+<Bindings>
+  <Binding name="WOWFAH_OVERLAY" header="WOWFAH" category="ADDONS">
+    WowfahLedger_ToggleOverlay()
+  </Binding>
+  <Binding name="WOWFAH_LEDGER" category="ADDONS">
+    WowfahLedger_Toggle()
+  </Binding>
+</Bindings>

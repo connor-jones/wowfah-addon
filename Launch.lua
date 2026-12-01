@@ -30,16 +30,21 @@ local function tip(owner, anchor)
   if not GameTooltip then return end
   GameTooltip:SetOwner(owner, anchor or "ANCHOR_LEFT")
   GameTooltip:AddLine("wowfah Ledger")
+  if ns.MoneyLine then GameTooltip:AddLine(ns.MoneyLine(ns.StartOfDay(time()), "Gold today"), 1, 1, 1) end
+  if ns.MoneyTooltip then ns.MoneyTooltip(GameTooltip, ns.StartOfDay(time())) end
   GameTooltip:AddLine(ns.TodayLine and ns.TodayLine() or "", 1, 1, 1)
   local beaten = ns.BeatenCount and ns.BeatenCount() or 0
   if beaten > 0 then GameTooltip:AddLine(beaten .. " of your auctions beaten on price", 0.9, 0.45, 0.4) end
   GameTooltip:AddLine("Click to open your ledger", 0.6, 0.65, 0.6)
+  GameTooltip:AddLine("Shift-click for the gold panel", 0.6, 0.65, 0.6)
   GameTooltip:AddLine("Right-click for an upload code", 0.6, 0.65, 0.6)
   GameTooltip:Show()
 end
 
 local function click(_, mouse)
-  if mouse == "RightButton" then
+  if mouse ~= "RightButton" and IsShiftKeyDown and IsShiftKeyDown() then
+    if ns.ToggleOverlay then ns.ToggleOverlay() end
+  elseif mouse == "RightButton" then
     if ns.ShowExport then ns.ShowExport() end
   elseif ns.ToggleUI then
     ns.ToggleUI()
@@ -90,8 +95,11 @@ local function registerBroker()
     OnClick = function(_, mouse) click(nil, mouse) end,
     OnTooltipShow = function(tt)
       tt:AddLine("wowfah Ledger")
+      if ns.MoneyLine then tt:AddLine(ns.MoneyLine(ns.StartOfDay(time()), "Gold today"), 1, 1, 1) end
+      if ns.MoneyTooltip then ns.MoneyTooltip(tt, ns.StartOfDay(time())) end
       tt:AddLine(ns.TodayLine and ns.TodayLine() or "", 1, 1, 1)
       tt:AddLine("Click to open your ledger", 0.6, 0.65, 0.6)
+      tt:AddLine("Shift-click for the gold panel", 0.6, 0.65, 0.6)
       tt:AddLine("Right-click for an upload code", 0.6, 0.65, 0.6)
     end,
   })
@@ -103,6 +111,12 @@ end
 
 function ns.UpdateBroker()
   if not broker then return end
+  -- today's gold, in and out together; before any gold has moved today, today's auction profit as before
+  local v = ns.MoneyView and ns.MoneyView(ns.StartOfDay(time()))
+  if v and (v.inTotal > 0 or v.outTotal > 0) then
+    broker.text = (v.net >= 0 and "+" or "") .. ns.FormatMoney(v.net)
+    return
+  end
   local s = ns.Summarise(ns.Periods()[1][2], false)
   broker.text = ns.FormatMoney(s.profit)
 end
@@ -121,7 +135,7 @@ function ns.ShowMinimapButton(show)
   if ns.RefreshUI then ns.RefreshUI() end
 end
 
--- the game's own Options window gets a wowfah Ledger page with the same three choices
+-- the game's own Options window gets a wowfah Ledger page with the same choices as the ledger's Settings panel
 local function registerOptions()
   if not (Settings and Settings.RegisterCanvasLayoutCategory and Settings.RegisterAddOnCategory) then return end
   local panel = CreateFrame("Frame")
@@ -130,21 +144,11 @@ local function registerOptions()
   title:SetText("wowfah Ledger")
   local about = ns.Text(panel, "small", ns.C.dim)
   about:SetPoint("TOPLEFT", 16, -40)
-  about:SetText("Records your auction house sales and purchases. Open it from the minimap button or with /wowfah.")
-  local share = ns.Check(panel, "Share anonymous sale prices with wowfah.com when I upload", function(on) ns.db.share = on end)
-  share:SetPoint("TOPLEFT", 14, -66)
-  local loot = ns.Check(panel, "Share what drops where (creatures, nodes, vendors, quests). No character names",
-    function(on) if ns.SetLoot then ns.SetLoot(on, true) end end)
-  loot:SetPoint("TOPLEFT", 14, -94)
-  local button = ns.Check(panel, "Show the wowfah button on the minimap", function(on) ns.ShowMinimapButton(on) end)
-  button:SetPoint("TOPLEFT", 14, -122)
+  about:SetText("Records where your gold comes from and goes, and your auction house sales. Open it from the minimap button or with /wowfah.")
+  local checks = ns.SettingChecks(panel, 14, -66, 28)
   local open = ns.Button(panel, "Open the ledger", 150, function() if ns.ToggleUI then ns.ToggleUI() end end, true)
-  open:SetPoint("TOPLEFT", 18, -160)
-  panel:SetScript("OnShow", function()
-    share:SetChecked(ns.db.share and true or false)
-    loot:SetChecked(ns.db.lootShare == true)
-    button:SetChecked(not (ns.db.minimap and ns.db.minimap.hide))
-  end)
+  open:SetPoint("TOPLEFT", 18, -66 - #checks * 28 - 12)
+  panel:SetScript("OnShow", function() ns.SyncChecks(checks) end)
   local category = Settings.RegisterCanvasLayoutCategory(panel, "wowfah Ledger")
   Settings.RegisterAddOnCategory(category)
   ns.optionsCategory = category

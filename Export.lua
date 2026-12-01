@@ -13,6 +13,7 @@ function ns.BuildLines()
   for i = 1, #db.owned do out[#out + 1] = "O|" .. db.owned[i] end
   for i = 1, #db.sightings do out[#out + 1] = "S|" .. db.sightings[i] end
   for i = 1, #(db.gold or {}) do out[#out + 1] = "G|" .. db.gold[i] end
+  if ns.MoneyLines then ns.MoneyLines(out) end
   for k, v in pairs(db.debug) do out[#out + 1] = ns.Row("D", k, v) end
   if ns.LootLines then ns.LootLines(out) end
   return out

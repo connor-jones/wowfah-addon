@@ -1,5 +1,6 @@
--- The in-game ledger window: your profit for today, 7 days, 30 days and all time, then one list with seven views:
--- recent activity, items, days, characters, what you are still holding and your own auctions.
+-- The in-game ledger window: your auction profit for today, 7 days, 30 days and all time, then one list with eight
+-- views: gold in and out by heading, recent activity, items, days, characters, what you are still holding, your own
+-- auctions and deals.
 
 local _, ns = ...
 
@@ -25,6 +26,22 @@ end
 -- each view: its tab label, the four column headings, the rows for a period and how one row reads.
 -- line(e) -> first, second, third, fourth column, colour of the second, colour of the fourth
 VIEWS = {
+  { tab = "Gold", period = true, heads = { "", "IN OR OUT", "WHERE", "GOLD" }, empty = "No gold in or out in this period. Every change in your gold is listed here from now on.",
+    rows = function(since)
+      local v, out = ns.MoneyView(since), {}
+      if #v.income + #v.spending == 0 then return out end
+      out[1] = { kind = "Net", label = "Everything in, less everything out", amount = v.net, net = true }
+      for _, r in ipairs(v.income) do out[#out + 1] = { kind = "In", label = r.label, amount = r.amount, good = true } end
+      for _, r in ipairs(v.spending) do out[#out + 1] = { kind = "Out", label = r.label, amount = r.amount } end
+      if v.moved ~= 0 then out[#out + 1] = { kind = "Moved", label = "Between your characters and the account bank", amount = v.moved, net = true } end
+      return out
+    end,
+    line = function(r)
+      local good = r.good or (r.net and r.amount >= 0)
+      local text = r.net and ((r.amount >= 0 and "+" or "") .. ns.FormatMoney(r.amount)) or ns.FormatMoney(r.amount)
+      local colour = r.kind == "Moved" and ns.C.dim or (good and ns.C.up or ns.C.down)
+      return "", r.kind, r.label, text, colour, colour
+    end },
   { tab = "Recent", heads = { "WHEN", "WHAT", "ITEM", "AMOUNT" }, empty = "Nothing recorded yet. Collect auction house mail and it will appear here.",
     rows = function() return ns.Recent(200) end,
     line = function(e)
@@ -130,11 +147,7 @@ function ns.RefreshUI()
     window.hint:SetText(last and ("Everything is uploaded. More at wowfah.com/ledger") or "More at wowfah.com/ledger")
     ns.Colour(window.hint, C.dim)
   end
-  if window.tips then window.tips:SetChecked(ns.db.tips and true or false) end
-  if window.guild then window.guild:SetChecked(ns.db.guildReply and true or false) end
-  window.share:SetChecked(ns.db.share and true or false)
-  if window.loot then window.loot:SetChecked(ns.db.lootShare == true) end
-  if window.mini then window.mini:SetChecked(not (ns.db.minimap and ns.db.minimap.hide)) end
+  ns.SyncChecks(window.checks)
   if window.scope then window.scope:SetChecked(ns.onlyThisCharacter and true or false) end
 end
 
@@ -163,7 +176,7 @@ local function build()
   title:SetText("wowfah Ledger")
   local sub = ns.Text(f, "small", C.dim)
   sub:SetPoint("LEFT", title, "RIGHT", 10, -1)
-  sub:SetText("your auction house profit")
+  sub:SetText("your gold and auction house profit")
   local x = ns.Button(f, "x", 24, function() f:Hide() end)
   x:SetPoint("TOPRIGHT", -10, -10)
   ns.Rule(f, -44)
@@ -298,28 +311,17 @@ local function build()
   sh:SetPoint("TOPLEFT", 10, -9)
   sh:SetText("SETTINGS")
   ns.Rule(settings, -26)
-  f.share = ns.Check(settings, "Share anonymous sale prices with wowfah.com when I upload", function(on) ns.db.share = on end)
-  f.share:SetPoint("TOPLEFT", 8, -34)
-  f.loot = ns.Check(settings, "Share what drops where (creatures, nodes, vendors, quests). No character names",
-    function(on) if ns.SetLoot then ns.SetLoot(on, true) end end)
-  f.loot:SetPoint("TOPLEFT", 8, -60)
-  f.mini = ns.Check(settings, "Show the wowfah button on the minimap", function(on) if ns.ShowMinimapButton then ns.ShowMinimapButton(on) end end)
-  f.mini:SetPoint("TOPLEFT", 8, -86)
-  f.tips = ns.Check(settings, "Show prices on item tooltips and when I post an auction", function(on) ns.db.tips = on end)
-  f.tips:SetPoint("TOPLEFT", 8, -112)
-  f.guild = ns.Check(settings, "Answer price questions in guild chat (a question mark and an item link)", function(on) ns.db.guildReply = on end)
-  f.guild:SetPoint("TOPLEFT", 8, -138)
+  f.checks = ns.SettingChecks(settings, 8, -32, 25)
   local note = ns.Text(settings, "small", C.dim)
-  note:SetPoint("TOPLEFT", 14, -170)
-  note:SetWidth(W - 150)
-  note:SetText("Nothing leaves your computer until you upload. Manual upload gives a code to paste on the site and needs nothing else. Save and sync needs the wowfah Sync app.")
+  note:SetPoint("BOTTOMLEFT", 14, 14)
+  note:SetText("Nothing leaves your computer until you upload.")
   local done = ns.Button(settings, "Done", 80, function() settings:Hide() end)
   done:SetPoint("BOTTOMRIGHT", -10, 10)
   f.settings = settings
   return f
 end
 
--- open the window on one of its views (1 recent .. 6 my auctions)
+-- open the window on one of its views (1 gold, 2 recent .. 8 deals)
 function ns.ShowTab(tab)
   if not window then return end
   window.tab = tab
