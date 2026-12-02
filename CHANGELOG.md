@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.15.1
+
+- Fixed: the Sell box on the wowfah tab now reads the listings itself for every item. Before, it only filled in after
+  "Open in the Sell tab" was pressed, and picking another item left the old numbers showing.
+- Better: a picked item shows its market price, graph and your record with it at once; only the live listings wait.
+- Better: the price is typed in gold, silver and copper boxes, with All and 1 buttons for the quantity.
+- Better: after a post the box stays on the item with what is left in your bags, so Post can be pressed again, and
+  moves to the next item when none is left. It says so when the game is still busy with the last auction.
+- Fixed: only the chosen length is marked.
+
 ## 0.15.0
 
 - New: a **Sell box on the wowfah tab**. Click something in the list and the addon reads its live listings and shows

@@ -192,37 +192,48 @@ function ns.SellSum(w, qty, each, duration)
   return { deposit = deposit, gross = gross, keep = math.floor(gross * ns.Keep()), cut = gross - math.floor(gross * ns.Keep()) }
 end
 
+local function priceOf(box)
+  local function n(e) return math.max(0, math.floor(tonumber(e:GetText()) or 0)) end
+  return n(box.gold) * 10000 + n(box.silver) * 100 + n(box.copper)
+end
+
+local function setPrice(box, copper)
+  copper = math.max(0, math.floor((copper or 0) + 0.5))
+  box.gold:SetText(copper >= 10000 and tostring(math.floor(copper / 10000)) or "")
+  box.silver:SetText(copper >= 100 and tostring(math.floor(copper % 10000 / 100)) or "")
+  box.copper:SetText(copper > 0 and tostring(copper % 100) or "")
+end
+
 local function sellPaint(box)
+  local C = ns.C
   local w = box.want
-  if not w then return end
   local qty = math.max(1, math.floor(tonumber(box.qty:GetText()) or 1))
-  local each = ns.ParseMoney(box.price:GetText())
+  local each = priceOf(box)
   box.values = { qty = qty, each = each, duration = box.duration }
-  local deposits = ns.Deposits(w, qty)
-  for d = 1, 3 do
-    box.lengths[d].label:SetText(LENGTH[d] .. "  " .. ns.Coins(deposits[d] or 0))
-    ns.SetBorder(box.lengths[d], d == box.duration and ns.C.brass or ns.C.line)
-    ns.Colour(box.lengths[d].label, d == box.duration and ns.C.brass or ns.C.text)
+  local deposits = w and ns.Deposits(w, qty) or {}
+  for d = 1, 3 do               -- exactly one length is marked, whatever the pointer is over
+    box.lengths[d].label:SetText(LENGTH[d] .. (deposits[d] and ("  " .. ns.Coins(deposits[d])) or ""))
+    ns.SetBorder(box.lengths[d], d == box.duration and C.brass or C.line)
+    ns.Colour(box.lengths[d].label, d == box.duration and C.brass or C.text)
   end
+  if not w then box.keep:SetText(""); return end
   if each > 0 then
     local sum = ns.SellSum(w, qty, each, box.duration)
     box.keep:SetText(string.format("If it sells you keep %s  (cut %s, deposit %s back)", ns.Coins(sum.keep), ns.Coins(sum.cut), ns.Coins(sum.deposit)))
   else
-    box.keep:SetText("Type a price, for example 12g 50s")
+    box.keep:SetText("Set a price in gold, silver and copper")
   end
 end
 
 local function sellFill(box, ladder, w)
   local C = ns.C
+  if not ladder then            -- the game did not answer
+    box.ladder[1]:SetText("The game has not answered. Click the item again to retry.")
+    ns.Colour(box.ladder[1], C.brass)
+    return
+  end
   box.want = w
   local id = w.id
-  local market, _, _, sold = ns.SitePrice(id)
-  local parts = {}
-  if market then parts[#parts + 1] = "market " .. ns.Coins(market) end
-  if sold then parts[#parts + 1] = (ns.Pace(sold) or "") end
-  local change = ns.WeekChange and ns.WeekChange(id)
-  if change then parts[#parts + 1] = ns.WeekText(change) end
-  box.facts:SetText(table.concat(parts, "   "))
   for i = 1, #box.ladder do
     local step = ladder.steps[i]
     if step then
@@ -231,40 +242,85 @@ local function sellFill(box, ladder, w)
       ns.Colour(box.ladder[i], step.mine and C.brass or (ladder.outlier == step and C.dim or C.text))
     else
       box.ladder[i]:SetText(i == 1 and "Nothing is listed right now." or "")
+      ns.Colour(box.ladder[i], C.dim)
     end
   end
   if #ladder.steps > #box.ladder then box.ladder[#box.ladder]:SetText(string.format("and %d more prices above", #ladder.steps - #box.ladder + 1)) end
   local s = ns.Suggest(id, ladder)
-  local can = math.max(1, ns.CanPost(w))
-  box.qty:SetText(tostring(math.min(can, math.max(1, box.item.qty or 1))))
-  box.price:SetText(s and ns.FormatMoney(s.price) or "")
-  box.duration = s and s.duration or 3
+  box.can = math.max(1, ns.CanPost(w))
+  box.qty:SetText(tostring(box.can))
+  setPrice(box, s and s.price or 0)
+  if not box.kept then box.duration = s and s.duration or 3 end          -- a length you chose stays while you work through one item
   local notes = {}
   if s then notes[#notes + 1] = "Price: " .. s.why .. "." end
   if s and s.vendorBetter then notes[#notes + 1] = "|cffde644fA vendor pays " .. ns.Coins(s.vendorBetter) .. " each, more than this leaves you.|r" end
   if s and s.underMarket then notes[#notes + 1] = "|cffd4a44cThe lowest is far under the market price of " .. ns.Coins(s.underMarket) .. ". It may be worth waiting.|r" end
   box.why:SetText(table.concat(notes, " "))
-  local values, label = ns.GraphSeries(id)
-  box.graph:Set(values, label, market)
-  box.status:SetText("")
+  local values, label = ns.GraphSeries(id)             -- the look just taken may have added a point
+  box.graph:Set(values, label, (ns.SitePrice(id)))
   sellPaint(box)
 end
 
-function ns.SellPick(page, row)
+-- what the addon already knows about the item, shown the moment it is picked
+local function sellKnown(box, row)
+  local id = row.id
+  local market, _, _, sold = ns.SitePrice(id)
+  local parts = {}
+  if market then parts[#parts + 1] = "market " .. ns.Coins(market) end
+  if sold then parts[#parts + 1] = (ns.Pace(sold) or "") end
+  local change = ns.WeekChange and ns.WeekChange(id)
+  if change then parts[#parts + 1] = ns.WeekText(change) end
+  box.facts:SetText(#parts > 0 and table.concat(parts, "   ") or "No market price for this item in the Sync list")
+  local values, label = ns.GraphSeries(id)
+  box.graph:Set(values, label, market)
+  local lines = ns.ItemLines and ns.ItemLines(id) or {}
+  for i = 1, #box.own do
+    local l = lines[i]
+    box.own[i]:SetText(l and (l[1] .. ": " .. l[2]) or "")
+  end
+end
+
+function ns.SellPick(page, row, again)
   local box = page.sell
-  box.item = row
-  box.want = nil
+  box.item, box.want, box.reload = row, nil, nil
+  if not again then box.kept = nil; box.status:SetText("") end
   box.title:SetText(row.name .. (row.qty > 1 and ("   x" .. row.qty .. " in your bags") or ""))
   local icon = ns.RowIcon and ns.RowIcon(row)
   if icon then box.icon:SetTexture(icon); box.icon:Show() else box.icon:Hide() end
-  box.facts:SetText("Reading the listings")
   for i = 1, #box.ladder do box.ladder[i]:SetText("") end
-  box.why:SetText(""); box.keep:SetText(""); box.status:SetText("")
+  box.ladder[1]:SetText("Reading the listings")
+  ns.Colour(box.ladder[1], ns.C.dim)
+  box.qty:SetText(""); setPrice(box, 0); box.why:SetText("")
+  pcall(sellKnown, box, row)
   box:Show()
+  if page.help then page.help:Hide() end
+  pcall(sellPaint, box)
   pcall(ns.RefreshPostPanel)
   local sent = ns.LookAt(row, function(ladder, w) if box.item == row then pcall(sellFill, box, ladder, w) end end)
-  if not sent then box.facts:SetText("The game would not look this item up. Use Open in the Sell tab.") end
+  if not sent then
+    box.ladder[1]:SetText("The game would not look this item up. Use Open in the Sell tab.")
+  end
 end
+
+-- after a post: the same item again if any is left in the bags, else the next thing worth posting, else the list
+local function sellNext(page)
+  local box = page.sell
+  local row = box.item
+  if not row then return end
+  box.reload = nil
+  local bag, slot, n = ns.FindInBags(row.id)
+  if bag then
+    ns.SellPick(page, { id = row.id, name = row.name, qty = n, bag = bag, slot = slot, each = row.each, pace = row.pace }, true)
+    return
+  end
+  local nextRow
+  for _, r in ipairs(ns.BagPlan(ns.BagItems(true)).rows) do
+    if r.act == "Auction" and r.id ~= row.id and r.bag then nextRow = r; break end
+  end
+  if nextRow then ns.SellPick(page, nextRow, true)
+  else box.item, box.want = nil, nil; box:Hide(); if page.help then page.help:Show() end; pcall(ns.RefreshPostPanel) end
+end
+ns._sellNext = sellNext
 
 function ns.BuildSell(page)
   local C = ns.C
@@ -281,7 +337,12 @@ function ns.BuildSell(page)
   box.title:SetPoint("TOPLEFT", 42, -6)
   box.facts = ns.Text(box, "small", C.dim)
   box.facts:SetPoint("TOPLEFT", 42, -22)
-  local back = ns.Button(box, "Back to the list", 110, function() box.item, box.want = nil, nil; box:Hide(); pcall(ns.RefreshPostPanel) end)
+  local back = ns.Button(box, "Back to the list", 110, function()
+    box.item, box.want, box.reload = nil, nil, nil
+    box:Hide()
+    if page.help then page.help:Show() end
+    pcall(ns.RefreshPostPanel)
+  end)
   back:SetPoint("TOPRIGHT", -6, -6)
 
   local head = ns.Text(box, "label")
@@ -298,26 +359,55 @@ function ns.BuildSell(page)
   local post = ns.Text(box, "label")
   post:SetPoint("TOPLEFT", 8, -152)
   post:SetText("POST IT")
-  local function field(label, x, width)
-    local t = ns.Text(box, "small", C.dim)
-    t:SetPoint("TOPLEFT", x, -172)
-    t:SetText(label)
+  local function changed(_, user)
+    if not user then return end
+    box.status:SetText("")
+    if box.want then box.want.confirming = nil end
+    pcall(sellPaint, box)
+  end
+  local function field(x, width, digits)
     local e = CreateFrame("EditBox", nil, box, "InputBoxTemplate")
     e:SetSize(width, 20)
     e:SetPoint("TOPLEFT", x + 4, -186)
     e:SetAutoFocus(false)
+    if e.SetNumeric then e:SetNumeric(true) end
+    if e.SetMaxLetters then e:SetMaxLetters(digits) end
     e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     e:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
-    e:SetScript("OnTextChanged", function(_, user) if user then box.status:SetText(""); if box.want then box.want.confirming = nil end; pcall(sellPaint, box) end end)
+    e:SetScript("OnTextChanged", changed)
     return e
   end
-  box.qty = field("How many", 8, 60)
-  box.price = field("Price each", 92, 130)
+  local function caption(text, x)
+    local t = ns.Text(box, "small", C.dim)
+    t:SetPoint("TOPLEFT", x, -172)
+    t:SetText(text)
+  end
+  caption("How many", 8)
+  box.qty = field(8, 52, 5)
+  local function amount(n) box.qty:SetText(tostring(n)); if box.want then box.want.confirming = nil end; pcall(sellPaint, box) end
+  local all = ns.Button(box, "All", 34, function() amount(box.can or 1) end)
+  all:SetPoint("TOPLEFT", 70, -185)
+  local one = ns.Button(box, "1", 24, function() amount(1) end)
+  one:SetPoint("TOPLEFT", 106, -185)
+  -- the price each, in the game's three boxes with its coin icons
+  caption("Price each", 150)
+  local function coin(key, x, width, digits, texture)
+    box[key] = field(x, width, digits)
+    local icon = box:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(13, 13)
+    icon:SetTexture("Interface\\MoneyFrame\\" .. texture)
+    icon:SetPoint("LEFT", box[key], "RIGHT", 2, 0)
+  end
+  coin("gold", 150, 58, 6, "UI-GoldIcon")
+  coin("silver", 232, 30, 2, "UI-SilverIcon")
+  coin("copper", 286, 30, 2, "UI-CopperIcon")
+
   box.lengths = {}
   for d = 1, 3 do
-    local b = ns.Button(box, LENGTH[d], 148, function() box.duration = d; if box.want then box.want.confirming = nil end; pcall(sellPaint, box) end)
+    local b = ns.Button(box, LENGTH[d], 148, function() box.duration, box.kept = d, true; if box.want then box.want.confirming = nil end; pcall(sellPaint, box) end)
     b:SetPoint("TOPLEFT", 8 + (d - 1) * 154, -216)
-    b:SetScript("OnLeave", function() pcall(sellPaint, box) end)
+    b:SetScript("OnEnter", function() end)             -- no hover mark: the border only ever shows which one is chosen
+    b:SetScript("OnLeave", function() end)
     box.lengths[d] = b
   end
   box.keep = ns.Text(box, "small")
@@ -326,17 +416,26 @@ function ns.BuildSell(page)
   box.why:SetPoint("TOPLEFT", 8, -268)
   box.why:SetWidth(470)
   box.why:SetWordWrap(true)
+  -- your own record with the item, as the tooltip has it
+  box.own = {}
+  for i = 1, 4 do
+    box.own[i] = ns.Text(box, "small", C.dim)
+    box.own[i]:SetPoint("TOPLEFT", 8, -300 - i * 15)
+    box.own[i]:SetWidth(470)
+    box.own[i]:SetWordWrap(false)
+  end
 
   -- one press, one auction: the call to the game is made here, inside the click, and nowhere else
   box.post = ns.Button(box, "Post", 120, function()
     local v, w = box.values, box.want
-    if not (v and w) then return end
+    if not (v and w) then box.status:SetText("Wait for the listings, then press Post."); return end
+    if v.each < 1 then box.status:SetText("Set a price first."); return end
     local ok, result, why = pcall(ns.PostNow, w, v.qty, v.each, v.duration, true)
     if not ok then box.status:SetText("The game refused: " .. tostring(result)); return end
     if result == "confirm" then box.status:SetText("The game asks you to confirm: press Post again.")
     elseif result == "posted" then
       box.status:SetText("Posted " .. v.qty .. " at " .. ns.Coins(v.each) .. " each.")
-      box.want = nil
+      box.reload = true                      -- once the bags have changed, the box moves on by itself
     else box.status:SetText(why or "Nothing was posted.") end
   end, true)
   box.post:SetPoint("BOTTOMLEFT", 8, 8)
@@ -346,6 +445,11 @@ function ns.BuildSell(page)
   box.status:SetPoint("LEFT", open, "RIGHT", 10, 0)
   return box
 end
+
+-- the bags change a moment after a post: that is the cue to show what is left, or the next item
+ns.On("BAG_UPDATE_DELAYED", function()
+  if panel and panel.sell and panel.sell.reload then pcall(sellNext, panel) end
+end)
 
 -- how many things in the bags are worth posting
 function ns.PostCount()

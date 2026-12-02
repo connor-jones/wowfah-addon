@@ -112,16 +112,42 @@ local function commodityOf(loc)
   return status == (e and e.Commodity or 2)
 end
 
--- item: a row with id, bag and slot. done(ladder, want) is called when the listings arrive. -> true if a search was sent
+-- item: a row with id, bag and slot. done(ladder, want) is called when the listings arrive, or done(nil, want) if the
+-- game has not answered in a few seconds. -> true if a search was sent
 function ns.LookAt(item, done)
-  if not (C_AuctionHouse and C_AuctionHouse.SendSellSearchQuery and ItemLocation and item and item.bag and item.slot) then return false end
+  if not (C_AuctionHouse and C_AuctionHouse.SendSearchQuery and ItemLocation and item and item.bag and item.slot) then return false end
   local loc = ItemLocation:CreateFromBagAndSlot(item.bag, item.slot)
   local key = ns.Try(C_AuctionHouse.GetItemKeyFromItem, loc)
   if type(key) ~= "table" then return false end
-  want = { id = item.id, key = key, loc = loc, commodity = commodityOf(loc), done = done, bag = item.bag, slot = item.slot }
+  local info = C_AuctionHouse.GetItemKeyInfo and ns.Try(C_AuctionHouse.GetItemKeyInfo, key)
+  local w = { id = item.id, key = key, loc = loc, commodity = commodityOf(loc), done = done, bag = item.bag, slot = item.slot,
+    equipment = type(info) == "table" and info.isEquipment and true or false }
+  want = w
   local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
-  ns.Try(C_AuctionHouse.SendSellSearchQuery, key, { { sortOrder = order, reverseSort = false } }, true)
+  local sorts = { { sortOrder = order, reverseSort = false } }
+  -- as the game's own sell frames do: the by-item search is for equipment only; everything else is the ordinary search
+  if w.equipment and C_AuctionHouse.SendSellSearchQuery then
+    ns.Try(C_AuctionHouse.SendSellSearchQuery, key, sorts, false)
+  else
+    ns.Try(C_AuctionHouse.SendSearchQuery, key, sorts, false)
+  end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(4, function() if want == w and not w.ladder and w.done then pcall(w.done, nil, w) end end)
+  end
   return true
+end
+
+-- where an item is in the bags now, and how many of it can be traded: -> bag, slot, how many (nil if none is left)
+function ns.FindInBags(id)
+  local bag, slot, n = nil, nil, 0
+  for _, it in ipairs(ns.BagItems(true)) do
+    if it.id == id and not it.bound then
+      n = n + it.qty
+      if not bag then bag, slot = it.bag, it.slot end
+    end
+  end
+  if not bag then return nil end
+  return bag, slot, n
 end
 
 local function arrived()
@@ -178,6 +204,9 @@ end
 -- -> "posted", "confirm" (the game wants the same press again to confirm), or nil and why not
 function ns.PostNow(w, qty, each, duration, clicked)
   if clicked ~= true then return nil, "posting needs a click" end
+  if C_AuctionHouse.IsThrottledMessageSystemReady and ns.Try(C_AuctionHouse.IsThrottledMessageSystemReady) == false then
+    return nil, "The game is still busy with the last one. Press Post again in a moment."
+  end
   if not (w and w.loc and qty and qty >= 1 and each and each >= 1 and duration and duration >= 1 and duration <= 3) then return nil, "nothing to post" end
   local needs
   if w.commodity then

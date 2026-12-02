@@ -1119,7 +1119,14 @@ do
   ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot, id = 4306, name = "Silk Cloth" } end }
   C_AuctionHouse.GetItemKeyFromItem = function(loc) return { itemID = loc.id } end
   C_AuctionHouse.GetItemCommodityStatus = function() return 2 end
-  C_AuctionHouse.SendSellSearchQuery = function(key) sent[#sent + 1] = key.itemID end
+  local equipment = {}
+  C_AuctionHouse.GetItemKeyInfo = function(key) return { isEquipment = equipment[key.itemID] or false } end
+  C_AuctionHouse.SendSearchQuery = function(key) sent[#sent + 1] = key.itemID end
+  C_AuctionHouse.SendSellSearchQuery = function(key) sent[#sent + 1] = "by item " .. key.itemID end
+  local timers = {}
+  C_Timer = C_Timer or {}
+  local realAfter = C_Timer.After
+  C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
   C_AuctionHouse.GetNumCommoditySearchResults = function() return 3 end
   local listed = { { unitPrice = 480, quantity = 5, numOwnerItems = 0 }, { unitPrice = 500, quantity = 30, numOwnerItems = 30 }, { unitPrice = 900, quantity = 3 } }
   C_AuctionHouse.GetCommoditySearchResultInfo = function(_, i) return listed[i] end
@@ -1130,7 +1137,7 @@ do
   C_AuctionHouse.PostCommodity = function(loc, d, q, each) if confirmNext then return true end posted[#posted + 1] = { d, q, each } return false end
   C_AuctionHouse.ConfirmPostCommodity = function(loc, d, q, each) posted[#posted + 1] = { d, q, each } end
   local got
-  check("look at: a search is sent for the item picked", ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function(l, w) got = { l, w } end) and sent[1], 4306)
+  check("look at: a commodity is asked for with the ordinary search, as the game does", ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function(l, w) got = { l, w } end) and sent[1], 4306)
   check("look at: nothing is read before the game answers", got, nil)
   fire("COMMODITY_SEARCH_RESULTS_UPDATED", 3860)
   check("look at: another item's results are not ours", got, nil)
@@ -1147,6 +1154,19 @@ do
   confirmNext = false
   check("with no confirmation asked, one press is one auction", ns.PostNow(w, 5, 470, 3, true) .. " " .. #posted, "posted 2")
   check("a bad price posts nothing", ns.PostNow(w, 5, 0, 3, true), nil)
+  C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
+  check("the game busy: nothing is sent and it says so", select(2, ns.PostNow(w, 5, 470, 3, true)):match("still busy") ~= nil and #posted, 2)
+  C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
+  equipment[4306] = true
+  ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function() end)
+  check("look at: equipment is asked for by item, as the game does", sent[#sent], "by item 4306")
+  equipment[4306] = nil
+  local late
+  timers = {}
+  ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function(l) late = l == nil and "no answer" or "answered" end)
+  timers[#timers]()
+  check("look at: no answer in time is reported, never left waiting", late, "no answer")
+  C_Timer.After = realAfter
   fire("AUCTION_HOUSE_CLOSED")
   check("closing the auction house forgets the item", ns._want(), nil)
   WowfahPrices.h = nil
@@ -1177,18 +1197,42 @@ do
   check("tab library: the page shows what came back unsold", tab.page.side ~= nil and tab.page.side[1].text ~= nil, true)
   local box = tab.page.sell
   check("tab library: the page has a sell box", box ~= nil, true)
+  for _, e in ipairs({ box.qty, box.gold, box.silver, box.copper }) do e.GetText = function(self) return self.text end end
+  local bags = { { itemID = 4306, stackCount = 20, quality = 1 }, { itemID = 3860, stackCount = 5, quality = 1 } }
+  C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end
+  C_Container.GetContainerItemInfo = function(_, slot) return bags[slot] end
+  ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot, id = bags[slot] and bags[slot].itemID or 0, name = "x" } end }
+  box.qty:SetText("77"); box.gold:SetText("9")
   ns3.SellPick(tab.page, { id = 4306, name = "Silk Cloth", qty = 20, bag = 0, slot = 1 })
+  check("sell box: picking an item clears what was there", box.qty.text .. "|" .. box.gold.text, "|")
+  check("sell box: what is already known shows at once", box.facts.text:match("^market ") ~= nil, true)
+  check("sell box: it says it is reading", box.ladder[1].text, "Reading the listings")
   ns3.frame.onOnEvent(ns3.frame, "COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
-  check("sell box: the price is filled in, one copper under the lowest", box.price.text, "4s 79c")
-  check("sell box: how many, from the stack", box.qty.text, "20")
+  check("sell box: the price is filled in as gold, silver and copper", box.gold.text .. "|" .. box.silver.text .. "|" .. box.copper.text, "|4|79")
+  check("sell box: how many, everything that can be posted", box.qty.text, "20")
   check("sell box: the listings are shown", box.ladder[1].text:match("x5") ~= nil and box.ladder[2].text:match("yours") ~= nil, true)
   check("sell box: why that price", box.why.text:match("^Price: one copper under the lowest listed") ~= nil, true)
-  box.qty.GetText = function() return box.qty.text end
-  box.price.GetText = function() return box.price.text end
   box.lengths[1].onOnClick(box.lengths[1])
+  local marked = 0
+  for d = 1, 3 do if box.lengths[d].label.text:match("^" .. ({ "2 hours", "8 hours", "24 hours" })[d]) then marked = marked + 1 end end
+  check("sell box: three lengths, each with its deposit", marked .. " " .. tostring(box.lengths[1].label.text:match("hours  ") ~= nil), "3 true")
   check("sell box: what you keep is worked out", box.keep.text:match("^If it sells you keep ") ~= nil, true)
+  box.copper:SetText("50"); box.copper.onOnTextChanged(box.copper, true)
+  check("sell box: typing a coin changes the price", box.values.each, 450)
   box.post.onOnClick(box.post)
-  check("sell box: the Post button posts", box.status.text, "Posted 20 at 4s 79c each.")
+  check("sell box: the Post button posts", box.status.text, "Posted 20 at 4s 50c each.")
+  -- the stack is gone but another of the same item is left: the box stays on it, ready to post again
+  bags[1] = { itemID = 4306, stackCount = 7, quality = 1 }
+  ns3.frame.onOnEvent(ns3.frame, "BAG_UPDATE_DELAYED")
+  check("post again: the same item, with what is left", box.item.id .. " " .. box.item.qty, "4306 7")
+  ns3.frame.onOnEvent(ns3.frame, "COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
+  box.post.onOnClick(box.post)
+  check("post again: a second press posts again", box.status.text:match("^Posted ") ~= nil, true)
+  -- none left: on to the next thing worth posting
+  bags[1] = nil
+  bags = { [2] = bags[2] }
+  ns3.frame.onOnEvent(ns3.frame, "BAG_UPDATE_DELAYED")
+  check("post again: nothing left, so the next item is opened", box.item and box.item.id, 3860)
   LibStub = nil
 end
 

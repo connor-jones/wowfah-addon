@@ -1,4 +1,4 @@
-WFL0:V|2|0.15.0|0|1794754470||4a208000b000
+WFL0:V|2|0.15.1|0|1794754470||4a208000b000
 C|Thrall-ForeverPvE1|3|Horde|1|0|0|18|1794754460
 E|posted|1794750000|Thrall-ForeverPvE1|12640|Lionheart Helm|1|4500000|150|0|0|555001|1454|2
 E|posted|1794750000|Thrall-ForeverPvE1|3860|Mithril Bar|20|22000|100|0|0|555002|1454|2
@@ -25,30 +25,30 @@ O|9002|3860|1794754460|Thrall-ForeverPvE1|1454|1000|20
 S|1794754460|Thrall-ForeverPvE1|1454|3860|1085|4652
 G|1794754470|Thrall-ForeverPvE1|1234567
 G|1794754470|Thrall-ForeverPvE1|1300000
+D|lastAH|1794754460 1454 The Barrens The Crossroads Thrall 
+D|subjects|expired=Auction expired: %s removed=Auction cancelled: %s sold=nil won=nil
+D|sightings|1
+D|lastError|
+D|npc|Thrall / none
+D|events|15
+D|build|1.60.1 70938 toc 16001
 D|project|18
 D|lootApis|GetLootSourceInfo=yes GetLootSlotLink=yes GetLootSlotInfo=yes GetLootSlotType=yes IsFishingLoot=yes GetMerchantItemID=yes GetMerchantItemInfo=yes GetQuestItemLink=yes GetInstanceInfo=yes UnitClassification=yes C_MerchantFrame=no
-D|money|in=0 out=0 other=0 share=0.000
-D|interaction|Merchant=5 MailInfo=17 Auctioneer=21 Banker=8 Trainer=7 TaxiNode=6 GuildBanker=nil
 D|UnitFullName|Thrall / ForeverPvE1
-D|faction|Horde
-D|rules|pvp=1 rp=0 hc=0
+D|interaction|Merchant=5 MailInfo=17 Auctioneer=21 Banker=8 Trainer=7 TaxiNode=6 GuildBanker=nil
+D|region|3
 D|UnitName|Thrall / nil
-D|time|1794754470
+D|GetNormalizedRealmName|ForeverPvE1
 D|GetRealmName|Forever PvE 1
+D|rules|pvp=1 rp=0 hc=0
+D|faction|Horde
 D|map|1454
-D|events|15
+D|zone|The Barrens / The Crossroads
 D|lastInvoice|buyer Murloc Skin Bag 1998 0 0 0 1
 D|soldMessages|1
-D|sightings|1
-D|region|3
-D|GetNormalizedRealmName|ForeverPvE1
 D|owned|7
-D|npc|Thrall / none
-D|subjects|expired=Auction expired: %s removed=Auction cancelled: %s sold=nil won=nil
-D|zone|The Barrens / The Crossroads
-D|lastAH|1794754460 1454 The Barrens The Crossroads Thrall 
-D|lastError|
 D|loot|nil install=4a208000b000
 D|moneyApis|GetMoney=yes RepairAllItems=yes GetRepairAllCost=no InRepairMode=yes TakeTaxiNode=yes BuyTrainerService=yes SendMail=yes GetSendMailMoney=yes GetPlayerTradeMoney=no
+D|money|in=0 out=0 other=0 share=0.000
+D|time|1794754470
 D|apis|C_AuctionHouse=yes PostItem=yes PostCommodity=yes GetOwnedAuctionInfo=yes GetBrowseResults=yes GetInboxInvoiceInfo=yes C_EncodingUtil=no C_GameRules=yes legacyPostAuction=no
-D|build|1.60.1 70938 toc 16001
