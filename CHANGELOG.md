@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.17.0
+
+- New: a **Buy page** on the wowfah tab that does more than the game's own. Type a name and matches appear with
+  their market price. Pick one and you see whether today's lowest price is cheap, usual or dear against the market,
+  the live listings, its price graph, what you already hold in bags and bank, and what you paid before.
+- New: **what any quantity costs**. Type how many and it adds up the cheapest listings: the total, the average and
+  the dearest price you would pay. Quick picks: everything under the market price, the cheapest price only, and
+  what your list still needs.
+- New: **buy without leaving the page**. For stackable goods the first press asks the game for its exact price and
+  the second confirms it. For single items one press buys the cheapest one. Nothing is bought without your press.
+- New: **shopping lists** on their own page: several named lists, priced with one request. Each line shows what you
+  have, what is on its way by mail, what you still need, the lowest listing and what the rest costs. Buy next takes
+  you through the list on the Buy page.
+- Fixed: the list search of 0.16 never showed prices. Lists are now priced in a single request, and look-ups wait
+  for the game to be ready for the next one.
+
 ## 0.16.1
 
 - Fixed: the Sell page lists what is in your bags even when there are no market prices yet, so you can always post.

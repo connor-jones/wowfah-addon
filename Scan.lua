@@ -67,6 +67,12 @@ function ns.Ladder(rows)
   end
   table.sort(order, function(a, b) return a.price < b.price end)
   local out = { steps = order, total = total, lowest = order[1] and order[1].price }
+  -- single listings that can be bought one at a time (items, not stackable goods), cheapest first, yours left out
+  out.listings = {}
+  for _, r in ipairs(rows or {}) do
+    if r.auctionID and not r.mine and r.price and r.price > 0 then out.listings[#out.listings + 1] = r end
+  end
+  table.sort(out.listings, function(a, b) if a.price ~= b.price then return a.price < b.price end return a.auctionID < b.auctionID end)
   local first = 1
   -- one or two things listed at under half the next price are a mistake or a bait, not the market
   if order[2] and not order[1].mine and order[1].price * 2 < order[2].price and order[1].qty <= math.max(1, math.floor(total * 0.05)) then
@@ -171,7 +177,8 @@ local function readItems(key)
   for i = 1, math.min(n, 300) do
     local r = ns.Try(C_AuctionHouse.GetItemSearchResultInfo, key, i)
     if type(r) == "table" and r.buyoutAmount and tonumber(r.buyoutAmount) > 0 then          -- bid-only auctions set no price to beat
-      rows[#rows + 1] = { price = tonumber(r.buyoutAmount), qty = tonumber(r.quantity) or 1, mine = r.containsOwnerItem and true or false }
+      rows[#rows + 1] = { price = tonumber(r.buyoutAmount), qty = tonumber(r.quantity) or 1, mine = r.containsOwnerItem and true or false,
+        auctionID = r.auctionID }
     end
   end
   return rows
@@ -188,14 +195,31 @@ end
 -- Each is the same search the game sends when you open an item. They go one after another with a pause between,
 -- far under the game's limit of a hundred a minute, and only after the player pressed a button asking for them.
 local line, busy = {}, nil
-local PAUSE, PATIENCE = 0.35, 3
+local PAUSE, PATIENCE = 0.35, 4
 ns._looks = function() return #line, busy end
 
+-- a short record of what was asked and answered, sent with /wowfah debug so a failure can be read, not guessed at
+local function note(text)
+  if not (ns.db and ns.db.debug) then return end
+  local log = ns.db.debug.looks or {}
+  log[#log + 1] = time() .. " " .. text
+  while #log > 30 do table.remove(log, 1) end
+  ns.db.debug.looks = log
+end
+ns._lookNote = note
+
+local function ready()
+  if not (C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) then return true end
+  return ns.Try(C_AuctionHouse.IsThrottledMessageSystemReady) ~= false
+end
+
 local pump
-local function finish(ladder)
+local function finish(ladder, commodity)
   local b = busy
   if not b then return end
   busy = nil
+  b.commodity = commodity
+  note((ladder and ("answer " .. b.id .. " steps " .. #ladder.steps) or ("no answer " .. b.id)))
   if ladder and ladder.base then ns.Remember(b.id, ladder.base.price) end
   pcall(b.done, ladder, b)
   if C_Timer and C_Timer.After then C_Timer.After(PAUSE, pump) else pump() end
@@ -203,12 +227,18 @@ end
 
 pump = function()
   if busy or #line == 0 then return end
+  if not ready() then                         -- the game is still dealing with the last message: go when it says so
+    if C_Timer and C_Timer.After then C_Timer.After(0.5, pump) end
+    return
+  end
   local b = table.remove(line, 1)
   busy = b
   local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
   ns.Try(C_AuctionHouse.SendSearchQuery, b.key, { { sortOrder = order, reverseSort = false } }, false)
+  note("sent " .. b.id)
   if C_Timer and C_Timer.After then C_Timer.After(PATIENCE, function() if busy == b then finish(nil) end end) end
 end
+ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pump() end)
 
 -- done(ladder or nil, { id, key }) once the game answers or gives up
 function ns.LookKey(id, key, done)
@@ -222,11 +252,56 @@ end
 
 function ns.ClearLooks() line, busy = {}, nil end
 
+-- ---- pricing many items in one request, the way the game prices its favourites list ----
+-- ids: item ids. done({ [item id] = { low = lowest price, qty = how many are listed } }) or done(nil) if the game does
+-- not answer. Items with nothing listed are simply absent from the answer.
+local asking
+function ns.PriceMany(ids, done)
+  if not (C_AuctionHouse and C_AuctionHouse.SearchForItemKeys and C_AuctionHouse.MakeItemKey and done) then return false end
+  local keys, want = {}, {}
+  for _, id in ipairs(ids or {}) do
+    local key = not want[id] and ns.Try(C_AuctionHouse.MakeItemKey, id)
+    if type(key) == "table" then keys[#keys + 1] = key; want[id] = true end
+  end
+  if #keys == 0 then return false end
+  local a = { want = want, done = done }
+  asking = a
+  local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
+  ns.Try(C_AuctionHouse.SearchForItemKeys, keys, { { sortOrder = order, reverseSort = false } })
+  note("priced " .. #keys .. " keys")
+  if C_Timer and C_Timer.After then
+    C_Timer.After(5, function() if asking == a then asking = nil; note("no answer to the list"); pcall(done, nil) end end)
+  end
+  return true
+end
+
+local function listAnswer()
+  local a = asking
+  if not a then return end
+  local results = ns.Try(C_AuctionHouse.GetBrowseResults)
+  if type(results) ~= "table" then return end
+  local out, n = {}, 0
+  for _, r in ipairs(results) do
+    local id = r.itemKey and r.itemKey.itemID
+    if id and a.want[id] and r.minPrice and tonumber(r.minPrice) > 0 then
+      local low = tonumber(r.minPrice)
+      if not out[id] or low < out[id].low then out[id] = { low = low, qty = (out[id] and out[id].qty or 0) + (tonumber(r.totalQuantity) or 0) }
+      else out[id].qty = out[id].qty + (tonumber(r.totalQuantity) or 0) end
+      n = n + 1
+    end
+  end
+  asking = nil
+  note("list answered " .. n)
+  for id, v in pairs(out) do ns.Remember(id, v.low) end
+  pcall(a.done, out)
+end
+ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() pcall(listAnswer) end)
+
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
-  if busy and itemID == busy.id then finish(ns.Ladder(readCommodity(itemID))) end
+  if busy and itemID == busy.id then finish(ns.Ladder(readCommodity(itemID)), true) end
 end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
-  if busy and type(itemKey) == "table" and itemKey.itemID == busy.id then finish(ns.Ladder(readItems(itemKey))) end
+  if busy and type(itemKey) == "table" and itemKey.itemID == busy.id then finish(ns.Ladder(readItems(itemKey)), false) end
 end)
 
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
@@ -235,7 +310,7 @@ end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
   if want and not want.commodity and type(itemKey) == "table" and itemKey.itemID == want.id then pcall(arrived) end
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function() want = nil; ns.ClearLooks() end)
+ns.On("AUCTION_HOUSE_CLOSED", function() want = nil; asking = nil; ns.ClearLooks() end)
 
 -- how many of this item can go in one posting from that slot's stack and its fellows
 function ns.CanPost(w)

@@ -1,7 +1,6 @@
--- The other pages of the wowfah auction house tab: My auctions (are yours still the cheapest, with a one-click
--- cancel) and Buy (a shopping list priced against the live listings and the market). Buttons along the top of the
--- tab's page switch between them and the Sell page. Every search here follows a button press; every cancel is one
--- press for one auction; buying is always done in the game's own screens.
+-- The pages of the wowfah auction house tab and the buttons that switch between them: Sell (PostPanel.lua), Buy
+-- (Buy.lua), Lists (Lists.lua) and My auctions, which is here: are yours still the cheapest, with a one-click cancel.
+-- Every search follows a button press; every cancel is one press for one auction.
 
 local _, ns = ...
 
@@ -67,100 +66,6 @@ function ns.CancelNow(auctionID, clicked)
   return "cancelled"
 end
 
--- ---------------------------------------------------------------------------------------------
--- Buy: one shopping list
--- ---------------------------------------------------------------------------------------------
-local found = {}            -- item id -> the ladder from the last search of the list
-ns._found = function() return found end
-
-function ns.ShopList()
-  ns.db.shop = ns.db.shop or {}
-  return ns.db.shop
-end
-
--- add by name, by link or by item number. -> the entry, or nil and why
-function ns.ShopAdd(text, qty)
-  text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-  local id = tonumber(text:match("item:(%d+)")) or tonumber(text)
-  local name
-  if not id then
-    if #text < 2 then return nil, "Type at least two letters of a name." end
-    local hit = ns.FindItems and ns.FindItems(text, 1)[1]
-    if not hit then return nil, "No item called that in the price list." end
-    id, name = hit.id, hit.name
-  end
-  local list = ns.ShopList()
-  for _, e in ipairs(list) do
-    if e.id == id then e.qty = e.qty + math.max(1, qty or 1); return e end
-  end
-  if #list >= 60 then return nil, "The list is full (60 items)." end
-  local e = { id = id, qty = math.max(1, math.floor(qty or 1)), name = name or (ns.ItemName and ns.ItemName(id)) or ("item " .. id) }
-  list[#list + 1] = e
-  return e
-end
-
-function ns.ShopRemove(index)
-  local list = ns.ShopList()
-  if list[index] then found[list[index].id] = nil; table.remove(list, index) end
-end
-
--- what buying `qty` costs by taking the cheapest listings first, leaving your own out
--- -> total (copper), how many could be had, the price of the dearest one taken
-function ns.BuyCost(ladder, qty)
-  local total, got, top = 0, 0, nil
-  for _, step in ipairs(ladder and ladder.steps or {}) do
-    if got >= qty then break end
-    if not step.mine then
-      local take = math.min(step.qty, qty - got)
-      total, got, top = total + take * step.price, got + take, step.price
-    end
-  end
-  return total, got, top
-end
-
--- one line of the list as it reads after a search
--- -> { name, qty, lowest, market, change, mark = "cheap" | "usual" | "dear" | nil, cost, got }
-function ns.ShopRow(e)
-  local market = ns.SitePrice(e.id)
-  local r = { id = e.id, name = e.name, qty = e.qty, market = market, change = ns.WeekChange and ns.WeekChange(e.id) or nil }
-  local ladder = found[e.id]
-  if ladder then
-    r.searched = true
-    r.lowest = ladder.other and ladder.other.price or nil
-    r.cost, r.got = ns.BuyCost(ladder, e.qty)
-    if r.lowest and market then
-      r.mark = (r.lowest <= market * 0.9 and "cheap") or (r.lowest >= market * 1.15 and "dear") or "usual"
-    end
-  end
-  return r
-end
-
--- -> rows, what the whole list costs at today's cheapest listings, how many lines are short of stock
-function ns.ShopView()
-  local rows, total, short = {}, 0, 0
-  for _, e in ipairs(ns.ShopList()) do
-    local r = ns.ShopRow(e)
-    rows[#rows + 1] = r
-    if r.searched then
-      total = total + (r.cost or 0)
-      if (r.got or 0) < e.qty then short = short + 1 end
-    end
-  end
-  return rows, total, short
-end
-
-function ns.ShopSearch(tick)
-  local n = 0
-  for _, e in ipairs(ns.ShopList()) do
-    local id = e.id
-    if ns.LookKey(id, nil, function(ladder)
-      if ladder then found[id] = ladder end
-      if tick then pcall(tick) end
-    end) then n = n + 1 end
-  end
-  return n
-end
-
 -- show an item in the game's own Buy tab, where buying is the game's own business
 function ns.OpenBuy(name)
   local ah = AuctionHouseFrame
@@ -176,8 +81,6 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- the pages themselves
 -- ---------------------------------------------------------------------------------------------
-local MARK = { cheap = "cheap", usual = "usual price", dear = "dear" }
-
 local function overlay(page)
   local C = ns.C
   local f = CreateFrame("Frame", nil, page)
@@ -278,96 +181,30 @@ local function buildMine(page)
   return f
 end
 
-local function buildBuy(page)
-  local C = ns.C
-  local f = overlay(page)
-  f.title:SetText("SHOPPING LIST")
-  f.note:SetText("Add what you want to buy, then Search list. Click a line to open it in the game's Buy tab.")
-  function f.paint()
-    local rows, total, short = ns.ShopView()
-    f.offset = math.max(0, math.min(f.offset, #rows - ROWS))
-    for i = 1, ROWS do
-      local row, r = f.rows[i], rows[f.offset + i]
-      local index = f.offset + i
-      if r then
-        local icon = ns.RowIcon and ns.RowIcon(r)
-        if icon then row.icon:SetTexture(icon); row.icon:Show() else row.icon:Hide() end
-        row.name:SetText(r.name .. "  x" .. r.qty)
-        local parts = {}
-        if r.searched then
-          parts[#parts + 1] = r.lowest and ("lowest " .. ns.Coins(r.lowest)) or "none listed"
-          if r.mark then parts[#parts + 1] = MARK[r.mark] end
-          if (r.got or 0) < r.qty and r.lowest then parts[#parts + 1] = "only " .. r.got .. " listed" end
-        end
-        if r.market then parts[#parts + 1] = "market " .. ns.Coins(r.market) end
-        if r.change then parts[#parts + 1] = ns.WeekText(r.change) end
-        row.mid:SetText(table.concat(parts, "   "))
-        ns.Colour(row.mid, r.mark == "cheap" and C.up or (r.mark == "dear" and C.down or C.dim))
-        row.right:SetText(r.searched and r.cost and r.cost > 0 and ns.Coins(r.cost) or "")
-        row.act.label:SetText("Remove")
-        row.act:SetScript("OnClick", function() ns.ShopRemove(index); pcall(f.paint) end)
-        row:SetScript("OnClick", function() if not ns.OpenBuy(r.name) then f.status:SetText("Could not open the Buy tab for that.") end end)
-        row.act:Show(); row:Show()
-      else
-        row:Hide()
-      end
-    end
-    if #rows == 0 then f.total:SetText("The list is empty.")
-    else f.total:SetText(total > 0 and ("The list costs " .. ns.Coins(total) .. " at the cheapest listings" .. (short > 0 and (", " .. short .. " short of stock") or "")) or "") end
-  end
-  f.total = ns.Text(f, "small")
-  f.total:SetPoint("BOTTOMLEFT", 10, 26)
-  f.name = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-  f.name:SetSize(190, 20)
-  f.name:SetPoint("TOPRIGHT", -330, -6)
-  f.name:SetAutoFocus(false)
-  f.count = CreateFrame("EditBox", nil, f, "InputBoxTemplate")
-  f.count:SetSize(40, 20)
-  f.count:SetPoint("LEFT", f.name, "RIGHT", 10, 0)
-  f.count:SetAutoFocus(false)
-  if f.count.SetNumeric then f.count:SetNumeric(true) end
-  local function add()
-    local e, why = ns.ShopAdd(f.name:GetText(), tonumber(f.count:GetText()) or 1)
-    f.status:SetText(e and ("Added " .. e.name .. ".") or (why or ""))
-    if e then f.name:SetText(""); f.count:SetText("") end
-    pcall(f.paint)
-  end
-  for _, e in ipairs({ f.name, f.count }) do
-    e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-    e:SetScript("OnEnterPressed", function(self) add(); self:ClearFocus() end)
-  end
-  local hint = ns.Text(f, "small", C.dim)
-  hint:SetPoint("RIGHT", f.name, "LEFT", -8, 0)
-  hint:SetText("Name or link, and how many")
-  local addButton = ns.Button(f, "Add", 50, add)
-  addButton:SetPoint("LEFT", f.count, "RIGHT", 8, 0)
-  f.search = ns.Button(f, "Search list", 120, function()
-    local n = ns.ShopSearch(function() pcall(f.paint) end)
-    f.status:SetText(n > 0 and ("Looking up " .. n .. " item" .. (n == 1 and "" or "s")) or "Nothing to look up.")
-  end, true)
-  f.search:SetPoint("BOTTOMRIGHT", -8, 6)
-  return f
-end
-
 -- the row of page buttons, and the two pages behind them. `page` is the tab's page with the Sell page built on it.
 function ns.BuildPages(page)
   local C = ns.C
-  page.pages = { Buy = buildBuy(page), ["My auctions"] = buildMine(page) }
+  page.pages = { Buy = ns.BuildBuy(page, overlay), Lists = ns.BuildLists(page, overlay, ROWS), ["My auctions"] = buildMine(page) }
   page.navs = {}
-  local names = { "Sell", "Buy", "My auctions" }
+  local names = { "Sell", "Buy", "Lists", "My auctions" }
   local function show(name)
     page.current = name
     for key, f in pairs(page.pages) do
-      if key == name then f:Show(); pcall(f.paint) else f:Hide() end
+      if key == name then f:Show(); pcall(f.paint); if f.Search then pcall(f.Search) end else f:Hide() end
     end
     for _, b in ipairs(page.navs) do
       ns.SetBorder(b, b.page == name and C.brass or C.line)
       ns.Colour(b.label, b.page == name and C.brass or C.text)
     end
   end
+  -- open an item on the Buy page from anywhere (a list line, Buy next)
+  page.ShowBuy = function(id, name, need, fromList)
+    show("Buy")
+    page.pages.Buy.Pick(id, name, need, fromList)
+  end
   page.ShowPage = show
   local nav = CreateFrame("Frame", nil, page)
-  nav:SetSize(3 * 84, 22)
+  nav:SetSize(4 * 84, 22)
   nav:SetPoint("BOTTOMRIGHT", page, "TOPRIGHT", 0, 4)            -- above the page, in the window's own header strip
   if nav.SetFrameLevel and page.GetFrameLevel then nav:SetFrameLevel((page:GetFrameLevel() or 1) + 10) end
   for i, name in ipairs(names) do
