@@ -1073,6 +1073,85 @@ local t = { 1, 2, 3, 4, 5, 6, 7 }
 ns.Trim(t, 3)
 check("trim keeps the newest", table.concat(t, ","), "5,6,7")
 
+-- ---- reading one item's listings: the ladder, a price to post at, the memory behind the graph ----
+do
+  local L = ns.Ladder({ { price = 500, qty = 20 }, { price = 480, qty = 5 }, { price = 500, qty = 10 }, { price = 900, qty = 3 }, { price = 0, qty = 9 } })
+  check("ladder: cheapest first, equal prices merged", #L.steps .. " " .. L.steps[1].price .. " " .. L.steps[2].qty, "3 480 30")
+  check("ladder: how many are listed", L.total, 38)
+  check("ladder: the step to beat", L.base.price, 480)
+  local bait = ns.Ladder({ { price = 100, qty = 1 }, { price = 480, qty = 40 }, { price = 500, qty = 60 } })
+  check("ladder: a lone listing far under the rest is set aside", (bait.outlier and bait.outlier.price) .. " " .. bait.base.price, "100 480")
+  local crash = ns.Ladder({ { price = 100, qty = 30 }, { price = 480, qty = 40 } })
+  check("ladder: a real stack at a low price is the market, not a mistake", crash.outlier == nil and crash.base.price, 100)
+  local mine = ns.Ladder({ { price = 480, qty = 5, mine = true }, { price = 500, qty = 9 } })
+  check("ladder: your own listing at the bottom is known as yours", mine.baseMine, true)
+  WowfahPrices = { at = time() - 600, house = "EU Normal Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [7078] = { 50000, 30000, 0.2 } } }
+  local s1 = ns.Suggest(4306, L)
+  check("suggest: one copper under the lowest", s1.price .. " " .. s1.duration, "479 2")
+  check("suggest: yours already lowest, so match it", ns.Suggest(4306, mine).price, 480)
+  check("suggest: the lone low listing is named", ns.Suggest(4306, bait).why:match("ignoring a lone listing") ~= nil, true)
+  check("suggest: nothing listed, the market price", ns.Suggest(4306, ns.Ladder({})).price, 520)
+  check("suggest: slow sellers get the longest time", ns.Suggest(7078, ns.Ladder({})).duration, 3)
+  check("suggest: far under the market is said", ns.Suggest(4306, ns.Ladder({ { price = 200, qty = 50 } })).underMarket, 520)
+  check("suggest: no listings and no price list, nothing to go on", ns.Suggest(424242, ns.Ladder({})), nil)
+  -- the memory: one point an hour, the newest twenty four kept
+  WowfahLedgerDB.seen, WowfahLedgerDB.seenCount = nil, nil
+  ns.Remember(4306, 480, now)
+  ns.Remember(4306, 470, now + 60)
+  check("memory: one point an hour, the newest", #ns.Memory(4306) .. " " .. ns.Memory(4306)[1].p, "1 470")
+  for i = 1, 30 do ns.Remember(4306, 400 + i, now + i * 3600) end
+  local mem = ns.Memory(4306)
+  check("memory: twenty four points at most, oldest dropped", #mem .. " " .. mem[#mem].p, "24 430")
+  check("memory: one short line of text an item", type(WowfahLedgerDB.seen[4306]), "string")
+  local series, label = ns.GraphSeries(4306)
+  check("graph: what you have seen, when the Sync app brings no history", #series .. " " .. tostring(label:match("^lowest you have seen") ~= nil), "24 true")
+  WowfahPrices.h = { [4306] = { 250, 260, 255, 270 } }
+  series, label = ns.GraphSeries(4306)
+  check("graph: the synced days come first", #series .. " " .. label, "4 4 days, market price")
+  check("graph: nothing to draw for one point", ns.GraphSeries(3860), nil)
+  local xy, lo, hi = ns.GraphXY({ 10, 30, 20 }, 100, 50, 0)
+  check("graph: points spread across the box", xy[1][1] .. " " .. xy[2][1] .. " " .. xy[3][1] .. " " .. xy[1][2] .. " " .. xy[2][2], "0 50 100 0 50")
+  check("graph: a level line sits mid height", (ns.GraphXY({ 5, 5 }, 100, 50, 0))[1][2], 25)
+
+  -- the game, faked: one commodity in bag 0 slot 1, three listings, a posting that wants confirming once
+  local sent, posted = {}, {}
+  Enum.ItemCommodityStatus = { Unknown = 0, Item = 1, Commodity = 2 }
+  ItemLocation = { CreateFromBagAndSlot = function(_, bag, slot) return { bag = bag, slot = slot, id = 4306, name = "Silk Cloth" } end }
+  C_AuctionHouse.GetItemKeyFromItem = function(loc) return { itemID = loc.id } end
+  C_AuctionHouse.GetItemCommodityStatus = function() return 2 end
+  C_AuctionHouse.SendSellSearchQuery = function(key) sent[#sent + 1] = key.itemID end
+  C_AuctionHouse.GetNumCommoditySearchResults = function() return 3 end
+  local listed = { { unitPrice = 480, quantity = 5, numOwnerItems = 0 }, { unitPrice = 500, quantity = 30, numOwnerItems = 30 }, { unitPrice = 900, quantity = 3 } }
+  C_AuctionHouse.GetCommoditySearchResultInfo = function(_, i) return listed[i] end
+  C_AuctionHouse.GetCommoditySearchResultsQuantity = function() return 38 end
+  C_AuctionHouse.GetAvailablePostCount = function() return 20 end
+  C_AuctionHouse.CalculateCommodityDeposit = function(_, d, q) return d * q end
+  local confirmNext = true
+  C_AuctionHouse.PostCommodity = function(loc, d, q, each) if confirmNext then return true end posted[#posted + 1] = { d, q, each } return false end
+  C_AuctionHouse.ConfirmPostCommodity = function(loc, d, q, each) posted[#posted + 1] = { d, q, each } end
+  local got
+  check("look at: a search is sent for the item picked", ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function(l, w) got = { l, w } end) and sent[1], 4306)
+  check("look at: nothing is read before the game answers", got, nil)
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 3860)
+  check("look at: another item's results are not ours", got, nil)
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
+  check("look at: the listings arrive as a ladder", got and (#got[1].steps .. " " .. got[1].base.price .. " " .. tostring(got[1].steps[2].mine)), "3 480 true")
+  local w = got[2]
+  check("deposits for the three lengths", table.concat(ns.Deposits(w, 10), ","), "10,20,30")
+  local sum = ns.SellSum(w, 10, 479, 2)
+  check("sell sum: what you keep and the deposit", sum.keep .. " " .. sum.deposit, math.floor(4790 * 0.95) .. " 20")
+  check("posting outside a click is refused", select(2, ns.PostNow(w, 10, 479, 2)), "posting needs a click")
+  check("and nothing reached the game", #posted, 0)
+  check("a click posts; the game may ask for it again", ns.PostNow(w, 10, 479, 2, true), "confirm")
+  check("the second press confirms", ns.PostNow(w, 10, 479, 2, true) .. " " .. #posted .. " " .. posted[1][3], "posted 1 479")
+  confirmNext = false
+  check("with no confirmation asked, one press is one auction", ns.PostNow(w, 5, 470, 3, true) .. " " .. #posted, "posted 2")
+  check("a bad price posts nothing", ns.PostNow(w, 5, 0, 3, true), nil)
+  fire("AUCTION_HOUSE_CLOSED")
+  check("closing the auction house forgets the item", ns._want(), nil)
+  WowfahPrices.h = nil
+end
+
 -- ---- with the tab library: a real auction house tab, whose page is the posting list ----
 do
   local made, selected = {}, nil
@@ -1096,6 +1175,20 @@ do
   ns3.ShowPostPanel(true)
   check("tab library: asking for the list opens the tab", selected, "WowfahLedger")
   check("tab library: the page shows what came back unsold", tab.page.side ~= nil and tab.page.side[1].text ~= nil, true)
+  local box = tab.page.sell
+  check("tab library: the page has a sell box", box ~= nil, true)
+  ns3.SellPick(tab.page, { id = 4306, name = "Silk Cloth", qty = 20, bag = 0, slot = 1 })
+  ns3.frame.onOnEvent(ns3.frame, "COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
+  check("sell box: the price is filled in, one copper under the lowest", box.price.text, "4s 79c")
+  check("sell box: how many, from the stack", box.qty.text, "20")
+  check("sell box: the listings are shown", box.ladder[1].text:match("x5") ~= nil and box.ladder[2].text:match("yours") ~= nil, true)
+  check("sell box: why that price", box.why.text:match("^Price: one copper under the lowest listed") ~= nil, true)
+  box.qty.GetText = function() return box.qty.text end
+  box.price.GetText = function() return box.price.text end
+  box.lengths[1].onOnClick(box.lengths[1])
+  check("sell box: what you keep is worked out", box.keep.text:match("^If it sells you keep ") ~= nil, true)
+  box.post.onOnClick(box.post)
+  check("sell box: the Post button posts", box.status.text, "Posted 20 at 4s 79c each.")
   LibStub = nil
 end
 

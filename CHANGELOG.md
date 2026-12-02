@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.15.0
+
+- New: a **Sell box on the wowfah tab**. Click something in the list and the addon reads its live listings and shows
+  them cheapest first, with yours marked. It fills in a price (one copper under the lowest real listing, ignoring a
+  lone listing far below the rest, or matching your own if you are already lowest) and a length (8 hours for things
+  that sell fast, 24 hours for the rest). You see the deposit for each length and what you keep after the cut, and
+  a warning when a vendor pays more or the lowest is far under the market.
+- New: a **Post button**. One press posts that one auction. Nothing is posted without your press, and the game's own
+  Sell tab is one button away.
+- New: a **price graph** for the item in the Sell box: the 14 days the Sync app brings for your own items, or the
+  prices the addon has seen for it, with the market price marked.
+- New: the addon **remembers the lowest price** each time you look an item up (one point an hour, 24 points an item),
+  so any item you deal in builds its own graph. This stays on your computer.
+
 ## 0.14.0
 
 - New: a **wowfah tab on the auction house**, beside Buy, Sell and Auctions and built from the game's own tab, the way
