@@ -1,6 +1,6 @@
 
 WowfahLedgerDB = {
-	["addon"] = "0.16.0",
+	["addon"] = "0.16.1",
 	["auctioneers"] = {
 		["8724:1454"] = "Wrahk|The Barrens|The Crossroads|1794754590",
 	},

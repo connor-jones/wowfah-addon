@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.16.1
+
+- Fixed: the Sell page lists what is in your bags even when there are no market prices yet, so you can always post.
+  It says whether prices are on their way from wowfah Sync or the app is not set up.
+
 ## 0.16.0
 
 - New: **page buttons on the wowfah tab**: Sell, Buy and My auctions.

@@ -1317,6 +1317,21 @@ do
   bags = { [2] = bags[2] }
   ns3.frame.onOnEvent(ns3.frame, "BAG_UPDATE_DELAYED")
   check("post again: nothing left, so the next item is opened", box.item and box.item.id, 3860)
+  -- no price list (the addon was just reinstalled): the list still shows what can be sold, and says why prices are missing
+  local keptPrices = WowfahPrices
+  WowfahPrices = nil
+  bags = { { itemID = 4306, stackCount = 20, quality = 1 }, { itemID = 3860, stackCount = 5, quality = 1 }, { itemID = 7001, stackCount = 9, quality = 0 }, { itemID = 2589, stackCount = 3, quality = 1, isBound = true } }
+  C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 4 or 0 end
+  local can = ns3.BagTradeable()
+  check("no prices: everything tradeable is listed, most first, junk and bound left out", #can .. " " .. can[1].id .. " " .. can[1].qty, "2 4306 20")
+  WowfahSyncApp = { version = "0.3.2", seen = time() }
+  check("no prices: the app is set up, so they are on their way", ns3.NoPricesWhy():match("within a minute") ~= nil, true)
+  WowfahSyncApp = nil
+  check("no prices: no app, and posting still works", ns3.NoPricesWhy():match("You can still post") ~= nil, true)
+  tab.page:Show()
+  ns3.RefreshPostPanel()
+  check("no prices: the tab's list is filled anyway", tab.page.lines[1].row and tab.page.lines[1].row.id, 4306)
+  WowfahPrices = keptPrices
   LibStub = nil
 end
 

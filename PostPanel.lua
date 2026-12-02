@@ -38,15 +38,43 @@ end
 -- ---- the panel beside the auction house ----
 local panel
 
+-- everything in the bags that can be traded, most of it first: the list when there are no market prices to rank by
+function ns.BagTradeable()
+  local by, out = {}, {}
+  for _, it in ipairs(ns.BagItems(true)) do
+    if not it.bound and it.quality ~= 0 then
+      local r = by[it.id]
+      if not r then
+        r = { id = it.id, name = ns.ItemName and ns.ItemName(it.id) or ("item " .. it.id), qty = 0, act = "Auction", bag = it.bag, slot = it.slot }
+        by[it.id] = r
+        out[#out + 1] = r
+      end
+      r.qty = r.qty + it.qty
+    end
+  end
+  table.sort(out, function(a, b) if a.qty ~= b.qty then return a.qty > b.qty end return a.id < b.id end)
+  return out
+end
+
+-- why there are no market prices, in one short line
+function ns.NoPricesWhy()
+  local app = type(WowfahSyncApp) == "table"
+  if app then return "No market prices yet. wowfah Sync writes them within a minute: then type /reload." end
+  return "No market prices: they come from the free wowfah Sync app. You can still post from here."
+end
+
 local function refresh()
   if not (panel and panel:IsShown()) then return end
   local plan = ns.BagPlan(ns.BagItems(true))
   local rows = {}
   for _, r in ipairs(plan.rows) do if r.act == "Auction" then rows[#rows + 1] = r end end
+  local priced = type(WowfahPrices) == "table" and type(WowfahPrices.p) == "table" and next(WowfahPrices.p) ~= nil
+  if not priced then rows = ns.BagTradeable() end       -- no price list: still list what can be sold, so posting works
   panel.rowsData = rows
-  local top = math.max(0, math.min(panel.offset or 0, #rows - ROWS))
+  local top = math.max(0, math.min(tonumber(panel.offset) or 0, #rows - ROWS))
   panel.offset = top
-  panel.total:SetText(#rows > 0 and ("All of it leaves you " .. ns.Coins(plan.auction)) or "")
+  if priced then panel.total:SetText(#rows > 0 and ("All of it leaves you " .. ns.Coins(plan.auction)) or "")
+  else panel.total:SetText(ns.NoPricesWhy()) end
   if panel.bank then panel.bank:SetText(ns.BankLine and ns.BankLine() or "") end
   if panel.sell and panel.sell.item then
     for _, t in ipairs(panel.side) do t:SetText("") end
@@ -66,7 +94,7 @@ local function refresh()
     line.row = r
     if r then
       line.name:SetText(r.name .. (r.qty > 1 and (" x" .. r.qty) or ""))
-      line.value:SetText(ns.Coins(r.each))
+      line.value:SetText(r.each and ns.Coins(r.each) or "")
       line.pace:SetText(r.pace or "")
       local icon = ns.RowIcon and ns.RowIcon(r)
       if icon then line.icon:SetTexture(icon); line.icon:Show() else line.icon:Hide() end
@@ -76,8 +104,7 @@ local function refresh()
     end
   end
   if #rows == 0 then
-    panel.empty:SetText(type(WowfahPrices) == "table" and "Nothing in your bags beats the vendor at auction right now." or
-      "This list needs market prices. They come from the free wowfah Sync app: wowfah.com/sync")
+    panel.empty:SetText(priced and "Nothing in your bags beats the vendor at auction right now." or "Nothing in your bags can be traded.")
     panel.empty:Show()
   else
     panel.empty:Hide()
