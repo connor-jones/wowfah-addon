@@ -447,6 +447,9 @@ do
   SendChatMessage = function(text, where) sent[#sent + 1] = where .. ":" .. text end
   check("guild: a question is an item link after a question mark", ns2.GuildQuestion("? " .. link), 3860)
   check("guild: ordinary chat is not a question", ns2.GuildQuestion("anyone selling " .. link .. "?"), nil)
+  check("guild: a link with words tucked into it is not answered", ns2.GuildQuestion("? |cffffffff come to my site |Hitem:3860::::|h[Mithril Bar]|h|r"), nil)
+  check("guild: nor one with a second link inside its name", ns2.GuildQuestion("? |cffffffff|Hitem:3860::::|h[a|Hurl:x|h b]|h|r"), nil)
+  check("guild: a link with a random suffix and the newer colour form still is", ns2.GuildQuestion("? |cnIQ2:|Hitem:3860::::::-12:5:60|h[Mithril Bar]|h|r"), 3860)
   check("guild: off by default", ns2.OnGuildChat("?" .. link), nil)
   WowfahLedgerDB.guildReply = true
   local text = ns2.OnGuildChat("?" .. link)

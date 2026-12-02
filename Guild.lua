@@ -11,7 +11,9 @@ local lastSent = 0
 -- "? [item link]" -> itemID, the link as sent
 function ns.GuildQuestion(msg)
   if type(msg) ~= "string" then return nil end
-  local link, id = msg:match("^%s*%?%s*(|c.-|Hitem:(%d+).-|h%[.-%]|h|r)%s*$")
+  -- strict about what a link may hold, since the answer repeats it: a colour, the item's numbers, a name. Nothing
+  -- a member could tuck words of their own into
+  local link, id = msg:match("^%s*%?%s*(|c[%w:]+|Hitem:(%d+)[%d:%-]*|h%[[^|%]]+%]|h|r)%s*$")
   if not id then return nil end
   return tonumber(id), link
 end
