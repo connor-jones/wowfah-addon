@@ -12,6 +12,26 @@ function ns.Pace(sold)
   return "rarely sells"
 end
 
+-- Sell-through: of what was on offer in a day, the share that sold. Sales a day are the site's estimate (the game
+-- publishes no sales); the number listed is what this addon last saw at the auction house, in a scan or a look.
+-- The same sum as the site's own sell-through. -> percent, listed, sold a day; or nil when either half is missing
+function ns.SellThrough(itemID)
+  local market, _, _, sold = ns.SitePrice(itemID)
+  local listed = ns.ListedCount and ns.ListedCount(itemID)
+  if not (market and type(sold) == "number" and sold >= 0 and listed and sold + listed > 0) then return nil end
+  return math.floor(sold / (sold + listed) * 100 + 0.5), listed, sold
+end
+
+-- Your own: of everything of this item you have had back from the auction house, how much of it sold. Exact, from
+-- your ledger; said only after three auctions have finished. -> percent, sold, out of
+function ns.OwnSellThrough(itemID)
+  local s = ns.ItemStats(itemID)
+  if not s or (s.nSales or 0) + (s.nFailed or 0) < 3 then return nil end
+  local all = s.soldQty + (s.backQty or 0)
+  if all <= 0 then return nil end
+  return math.floor(s.soldQty / all * 100 + 0.5), s.soldQty, all
+end
+
 -- { best = "auction" | "vendor" | nil, auction = what one leaves after the cut, vendor = what a vendor pays for one,
 --   market, sold (a day), slow = true when under one a day sells }
 function ns.Verdict(itemID)

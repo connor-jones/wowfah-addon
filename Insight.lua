@@ -20,7 +20,7 @@ local function build()
     if e.id > 0 and e.qty > 0 and (traded or posting) then
       local s = map[e.id]
       if not s then
-        s = { soldQty = 0, soldGross = 0, soldCut = 0, nSales = 0, boughtQty = 0, boughtGross = 0, nPosted = 0, nFailed = 0, lost = 0, name = e.name }
+        s = { soldQty = 0, soldGross = 0, soldCut = 0, nSales = 0, boughtQty = 0, boughtGross = 0, nPosted = 0, nFailed = 0, backQty = 0, lost = 0, name = e.name }
         map[e.id] = s
       end
       if s.name == "" then s.name = e.name end
@@ -33,7 +33,7 @@ local function build()
       elseif e.kind == "posted" then
         s.nPosted = s.nPosted + 1
       else                                    -- came back unsold: the deposit went with it
-        s.nFailed, s.lost = s.nFailed + 1, s.lost + e.deposit
+        s.nFailed, s.lost, s.backQty = s.nFailed + 1, s.lost + e.deposit, s.backQty + e.qty
       end
     end
   end

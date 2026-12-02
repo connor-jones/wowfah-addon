@@ -1356,6 +1356,44 @@ do
     n = { [4306] = "Silk Cloth", [3860] = "Mithril Bar", [2589] = "Linen Cloth" } }
 end
 
+-- ---- sell-through: the market's, from sales a day and what was last seen listed; and your own, from the ledger ----
+do
+  local kept = WowfahPrices
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [7078] = { 50000, 30000, 0 } } }
+  ns.NoteLive(4306, 470, 90)
+  check("sell-through: sold a day against sold plus listed", table.concat({ ns.SellThrough(4306) }, " "), "25 90 30")
+  local function line(id, label) for _, l in ipairs(ns.ItemLines(id)) do if l[1] == label then return l[2] end end end
+  local function card(id, label) for _, l in ipairs(ns.ItemCard(id)) do if l.label == label then return l.amount end end end
+  check("sell-through: in the tooltip, as an estimate", line(4306, "Sell-through"), "about 25%, 90 listed")
+  check("sell-through: on the Prices tab", card(4306, "Sell-through"), "about 25%")
+  check("sell-through: nothing said for an item never seen listed", ns.SellThrough(2589), nil)
+  check("sell-through: nor a line for it", line(2589, "Sell-through"), nil)
+  ns.NoteLive(3860, nil, 0)
+  check("sell-through: none listed and it sells, all of it goes", (ns.SellThrough(3860)), 100)
+  ns.NoteLive(7078, nil, 0)
+  check("sell-through: none listed and none sold says nothing", ns.SellThrough(7078), nil)
+  now = now + 700
+  check("sell-through: the count outlasts the ten-minute live price", tostring(ns.LiveKnown(4306)) .. " " .. tostring((ns.SellThrough(4306))), "false 25")
+  now = now + 86400
+  check("sell-through: a count over a day old is dropped", ns.SellThrough(4306), nil)
+  now = now - 86400 - 700
+  WowfahPrices = nil
+  check("sell-through: nothing without the Sync list", ns.SellThrough(4306), nil)
+  WowfahPrices = kept
+  -- your own: by quantity, once three auctions have finished
+  ns.AddEvent("posted", 2997, "Bolt of Woolen Cloth", 10, 2000, 20, 0, 0, 990001)
+  ns.AddEvent("sale", 2997, "Bolt of Woolen Cloth", 10, 2000, 0, 100, 1900, 990001)
+  ns.AddEvent("posted", 2997, "Bolt of Woolen Cloth", 10, 2000, 20, 0, 0, 990002)
+  ns.AddEvent("sale", 2997, "Bolt of Woolen Cloth", 6, 1200, 0, 60, 1140, 990002)
+  check("your sell-through: not said on two finished auctions", ns.OwnSellThrough(2997), nil)
+  ns.AddEvent("posted", 2997, "Bolt of Woolen Cloth", 4, 800, 8, 0, 0, 990003)
+  ns.AddEvent("expired", 2997, "Bolt of Woolen Cloth", 4, 0, 8, 0, 0, 990003)
+  check("your sell-through: counted in items, not auctions", table.concat({ ns.OwnSellThrough(2997) }, " "), "80 16 20")
+  check("your sell-through: in the tooltip", line(2997, "Your sell-through"), "16 of 20 sold, 80%")
+  check("your sell-through: on the Prices tab", card(2997, "Your sell-through"), "80%")
+  check("your sell-through: nothing for an item you never posted", ns.OwnSellThrough(7078), nil)
+end
+
 -- ---- deals from a whole-house read ----
 do
   WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [2589] = { 20, 18, 900 }, [7078] = { 50000, 30000, 0.2 } },

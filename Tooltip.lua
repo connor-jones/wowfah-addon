@@ -24,6 +24,8 @@ function ns.ItemLines(itemID)
     out[#out + 1] = { "Market price", each(site, siteAt) }
     if lowest and lowest > 0 and lowest ~= site then out[#out + 1] = { "Lowest listed", ns.Coins(lowest) } end
     if sold and sold > 0 then out[#out + 1] = { "Sold a day", "about " .. sold } end
+    local through, listed = ns.SellThrough(itemID)
+    if through then out[#out + 1] = { "Sell-through", "about " .. through .. "%, " .. listed .. " listed" } end
     local week = ns.WeekText and ns.WeekText((ns.WeekChange(itemID)))
     if week then out[#out + 1] = { "Price", week } end
     local _, lo, hi = ns.PriceHistory(itemID)
@@ -33,6 +35,8 @@ function ns.ItemLines(itemID)
   end
   local record = ns.RecordLine(itemID)
   if record then out[#out + 1] = { "Your record", record } end
+  local mine, got, of = ns.OwnSellThrough(itemID)
+  if mine then out[#out + 1] = { "Your sell-through", got .. " of " .. of .. " sold, " .. mine .. "%" } end
   local profit = ns.ProfitEach(itemID)
   if profit then out[#out + 1] = { profit >= 0 and "Your profit" or "Your loss", ns.Coins(math.abs(profit)) .. " each after the cut" } end
   return out

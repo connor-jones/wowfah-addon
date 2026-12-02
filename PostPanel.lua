@@ -368,6 +368,8 @@ local function sellKnown(box, row)
   local parts = {}
   if market then parts[#parts + 1] = "market " .. ns.Coins(market) end
   if sold then parts[#parts + 1] = (ns.Pace(sold) or "") end
+  local through = ns.SellThrough(id)
+  if through then parts[#parts + 1] = "sell-through about " .. through .. "%" end
   local change = ns.WeekChange and ns.WeekChange(id)
   if change then parts[#parts + 1] = ns.WeekText(change) end
   box.facts:SetText(#parts > 0 and table.concat(parts, "   ") or "No market price for this item in the Sync list")

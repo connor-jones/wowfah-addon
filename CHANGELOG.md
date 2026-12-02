@@ -5,6 +5,12 @@
 - New: **scan by itself**. A tick box on the Deals page, off unless you tick it. With it on, the auction house is
   scanned when you open it and again every 15 minutes while it stays open (the game's own limit), so deals and live
   prices keep themselves current without pressing the button. A scan only reads. Nothing is bought or posted.
+- New: **sell-through**. Beside sales a day, the tooltip, the Prices tab and the Sell page now say what share of an
+  item sells: sales a day against sales a day plus the number you last saw listed, the same sum the site uses. It
+  appears once a scan or a look at the auction house has counted the listings. Sales a day are an estimate, since the
+  game publishes no sales, so the figure is marked "about".
+- New: **your own sell-through**. Of everything of an item you have had back from the auction house, how much sold.
+  Exact, from your ledger, and shown once three of your auctions have finished.
 
 ## 1.1.0
 

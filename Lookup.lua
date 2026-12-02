@@ -173,6 +173,8 @@ function ns.ItemCard(id)
     put("Market", "the price it has been selling at, " .. ns.Ago(at), ns.Coins(market))
     if lowest and lowest > 0 then put("Lowest", "the cheapest one listed", ns.Coins(lowest), lowest < market * 0.9 and C.up or nil) end
     put("Sells", ns.Pace(sold) or "", sold and (math.floor(sold + 0.5) .. " a day") or "")
+    local through, listed = ns.SellThrough(id)
+    if through then put("Sell-through", "sold in a day against the " .. listed .. " you last saw listed", "about " .. through .. "%", through >= 50 and C.up or nil) end
     local pct, was = ns.WeekChange(id)
     if pct then put("This week", "it was " .. ns.Coins(was) .. " a week ago", (pct > 0 and "+" or "") .. pct .. "%", pct > 0 and C.up or (pct < 0 and C.down or nil)) end
     local _, lo, hi = ns.PriceHistory(id)
@@ -191,6 +193,8 @@ function ns.ItemCard(id)
   if s and s.boughtQty > 0 then put("You paid", s.boughtQty .. " bought", ns.Coins(s.boughtGross / s.boughtQty) .. " each") end
   local record = ns.RecordLine(id)
   if record then put("Your record", record, "") end
+  local mine, got, of = ns.OwnSellThrough(id)
+  if mine then put("Your sell-through", got .. " of " .. of .. " you put up sold", mine .. "%", mine >= 50 and C.up or nil) end
   local craft = ns.CraftFor and ns.CraftFor(id)
   if craft then
     put("To craft", "materials at market price" .. (craft.missing > 0 and (", " .. craft.missing .. " without a price") or ""),

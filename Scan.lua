@@ -60,6 +60,12 @@ function ns.LivePrice(id)
   if not v or time() - v.at > 600 then return nil, nil, nil end
   return v.low, v.qty, time() - v.at
 end
+-- how many were listed when the game last said, for up to a day of this sitting -> count, how old in seconds
+function ns.ListedCount(id)
+  local v = live[id]
+  if not v or time() - v.at > 86400 then return nil end
+  return v.qty, time() - v.at
+end
 function ns.LiveKnown(id) local v = live[id]; return v ~= nil and time() - v.at <= 600 end
 
 -- ---- the price ladder ----
