@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0
+
+- New: **scan by itself**. A tick box on the Deals page, off unless you tick it. With it on, the auction house is
+  scanned when you open it and again every 15 minutes while it stays open (the game's own limit), so deals and live
+  prices keep themselves current without pressing the button. A scan only reads. Nothing is bought or posted.
+
 ## 1.1.0
 
 - New: **a price when nothing is listed**. The Sell page used to leave the price empty for an item nobody is selling,

@@ -80,9 +80,10 @@ local function step()
   else step() end
 end
 
--- Start a whole-house read. Only from a click. tick(read so far, of how many), done(the finished read).
+-- Start a whole-house read: from a click, or by itself ("auto") when the player has switched that on. A scan only
+-- reads; the game does not ask for a click for it. tick(read so far, of how many), done(the finished read).
 function ns.StartScan(clicked, tick, done)
-  if clicked ~= true then return nil, "a scan needs a click" end
+  if clicked ~= true and not (clicked == "auto" and ns.db and ns.db.autoScan) then return nil, "a scan needs a click" end
   if not (C_AuctionHouse and C_AuctionHouse.ReplicateItems and C_AuctionHouse.GetNumReplicateItems) then return nil, "This game does not offer a whole-house read." end
   if scan then return nil, "A scan is already running." end
   local wait = ns.ScanWait()
@@ -99,7 +100,25 @@ ns.On("REPLICATE_ITEM_LIST_UPDATE", function()
   scan.n = ns.Try(C_AuctionHouse.GetNumReplicateItems) or 0
   if scan.n == 0 then finish() else step() end
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function() scan = nil end)
+-- ---- scanning by itself: when the auction house opens and every fifteen minutes while it stays open ----
+local open, turn = false, 0
+local function auto()
+  turn = turn + 1
+  local mine = turn
+  if not (open and ns.db and ns.db.autoScan and C_Timer and C_Timer.After) then return end
+  local function again() if mine == turn then auto() end end
+  local wait = ns.ScanWait()
+  if scan then C_Timer.After(30, again); return end
+  if wait > 0 then C_Timer.After(wait + 1, again); return end
+  local started = ns.StartScan("auto", ns._dealsTick, function(read) if ns._dealsDone then pcall(ns._dealsDone, read) end end)
+  C_Timer.After(started and 15 * 60 + 1 or 60, again)
+end
+ns.AutoScan = auto
+ns.On("AUCTION_HOUSE_SHOW", function()
+  open = true
+  if ns.db and ns.db.autoScan and C_Timer and C_Timer.After then C_Timer.After(3, auto) end       -- let the window settle first
+end)
+ns.On("AUCTION_HOUSE_CLOSED", function() scan = nil; open = false; turn = turn + 1 end)
 
 -- ---- the page ----
 function ns.BuildDeals(page, overlay, ROWS)
@@ -157,6 +176,16 @@ function ns.BuildDeals(page, overlay, ROWS)
     pcall(f.paint)
   end, true)
   f.scan:SetPoint("BOTTOMRIGHT", -8, 6)
+  -- off unless you tick it: a scan can make the game hitch for a moment on a big auction house
+  f.auto = ns.Check(f, "Scan by itself every 15 minutes", function(on)
+    ns.db.autoScan = on and true or nil
+    if on then open = true; auto() end
+    pcall(f.paint)
+  end)
+  f.auto:SetPoint("TOPRIGHT", -206, -1)                 -- on the heading's line, clear of the status text at the bottom
+  if f.auto.SetChecked then f.auto:SetChecked(ns.db.autoScan and true or false) end
+  ns._dealsTick = function(at, n) if f:IsShown() then f.status:SetText(string.format("Read %d of %d auctions", at, n)) end end
+  ns._dealsDone = function() if f:IsShown() then pcall(f.paint) end end
   f.Open = function() pcall(f.paint) end
   -- the wait on the button and the age of the read tick over while the page is on screen
   local clock, since = CreateFrame("Frame", nil, f), 0

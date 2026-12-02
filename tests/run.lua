@@ -1660,5 +1660,35 @@ do
   ns.VendorPrice, ns.ItemStats, ns.Memory, WowfahPrices = oldVendor, oldStats, oldMemory, kept
 end
 
+-- ---- 1.2.0: the whole-house scan can run by itself, when asked to ----
+do
+  local asked, timers = 0, {}
+  C_Timer = C_Timer or {}
+  local realAfter = C_Timer.After
+  C_Timer.After = function(secs, fn) timers[#timers + 1] = { secs, fn } end
+  C_AuctionHouse.ReplicateItems = function() asked = asked + 1 end
+  C_AuctionHouse.GetNumReplicateItems = function() return 0 end
+  fire("AUCTION_HOUSE_CLOSED")
+  ns.db.scanAt, ns.db.autoScan = nil, nil
+  check("auto scan: refused unless switched on", select(2, ns.StartScan("auto")), "a scan needs a click")
+  fire("AUCTION_HOUSE_SHOW")
+  check("auto scan: off by default, opening the auction house asks for nothing", asked .. " " .. #timers, "0 0")
+  ns.db.autoScan = true
+  fire("AUCTION_HOUSE_SHOW")
+  check("auto scan: on, it waits a moment after the window opens", asked .. " " .. timers[1][1], "0 3")
+  timers[1][2]()
+  check("auto scan: then asks the game once", asked, 1)
+  check("auto scan: and comes back after the game's fifteen minutes", timers[#timers][1], 15 * 60 + 1)
+  fire("AUCTION_HOUSE_CLOSED")
+  timers[#timers][2]()
+  check("auto scan: nothing is asked with the auction house closed", asked, 1)
+  fire("AUCTION_HOUSE_SHOW")
+  timers[#timers][2]()
+  check("auto scan: reopened inside the fifteen minutes, it waits out the rest", asked .. " " .. tostring(timers[#timers][1] > 800), "1 true")
+  fire("AUCTION_HOUSE_CLOSED")
+  ns.db.autoScan, ns.db.scanAt = nil, nil
+  C_Timer.After = realAfter
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
