@@ -1356,6 +1356,55 @@ do
     n = { [4306] = "Silk Cloth", [3860] = "Mithril Bar", [2589] = "Linen Cloth" } }
 end
 
+-- ---- deals from a whole-house read ----
+do
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [2589] = { 20, 18, 900 }, [7078] = { 50000, 30000, 0.2 } },
+    n = { [4306] = "Silk Cloth", [3860] = "Mithril Bar", [2589] = "Linen Cloth", [7078] = "Essence of Fire" } }
+  ns._lookup.reset()
+  local items = {}
+  ns.ScanAdd(items, 4306, 20, 6000)          -- 300 each
+  ns.ScanAdd(items, 4306, 10, 2500)          -- 250 each: the new low
+  ns.ScanAdd(items, 4306, 5, 1250)           -- 250 again
+  ns.ScanAdd(items, 4306, 1, 0)              -- bid only: no price
+  check("scan: lowest price each, how many at it, how many in all", items[4306].low .. " " .. items[4306].qtyLow .. " " .. items[4306].qty, "250 15 35")
+  ns.ScanAdd(items, 3860, 5, 5000)           -- 1000 each against a market of 1090: not a deal
+  ns.ScanAdd(items, 7078, 1, 20000)          -- far under market, but it rarely sells
+  ns.ScanAdd(items, 99999, 1, 5)             -- no market price
+  local deals = ns.ScanDeals(items)
+  check("deals: only what is well under market and sells daily", #deals .. " " .. deals[1].id, "1 4306")
+  check("deals: how far under, and the profit each after the cut", deals[1].off .. " " .. deals[1].profit .. " " .. deals[1].qty, "52 " .. (math.floor(520 * 0.95) - 250) .. " 15")
+  -- the read itself: asked on a click, read in steps, at most every fifteen minutes
+  local rows = {}
+  for i = 1, 6000 do rows[i] = { 4306, 10, 2600 } end
+  rows[6000] = { 2589, 100, 500 }
+  local asked = 0
+  C_AuctionHouse.ReplicateItems = function() asked = asked + 1 end
+  C_AuctionHouse.GetNumReplicateItems = function() return #rows end
+  C_AuctionHouse.GetReplicateItemInfo = function(i) local r = rows[i + 1]; return "n", 1, r[2], 1, true, 1, "", 0, 0, r[3], 0, nil, nil, "Somebody", nil, 0, r[1], true end
+  local steps = {}
+  C_Timer = C_Timer or {}
+  local realAfter = C_Timer.After
+  C_Timer.After = function(_, fn) steps[#steps + 1] = fn end
+  WowfahLedgerDB.scanAt = nil
+  check("scan: not without a click", select(2, ns.StartScan()), "a scan needs a click")
+  local ticks, finished = 0, nil
+  check("scan: a click asks the game once", ns.StartScan(true, function() ticks = ticks + 1 end, function(l) finished = l end) .. " " .. asked, "asked 1")
+  check("scan: a second press while one runs is refused", select(2, ns.StartScan(true)), "A scan is already running.")
+  fire("REPLICATE_ITEM_LIST_UPDATE")
+  check("scan: read a part at a time, not all at once", ticks .. " " .. tostring(finished == nil), "1 true")
+  while #steps > 0 do table.remove(steps, 1)() end
+  check("scan: every auction read", finished and (finished.auctions .. " " .. finished.items[4306].qty), "6000 59990")
+  check("scan: what it read counts as live prices", (ns.LivePrice(2589)), 5)
+  check("scan: the game's fifteen minutes are respected", select(2, ns.StartScan(true)):match("^The game allows one scan every 15 minutes") ~= nil, true)
+  now = now + 16 * 60
+  check("scan: and then it is allowed again", ns.ScanWait(), 0)
+  now = now - 16 * 60
+  C_Timer.After = realAfter
+  local seen = false
+  for k in pairs(finished.items[4306]) do if k ~= "low" and k ~= "qtyLow" and k ~= "qty" then seen = true end end
+  check("scan: nothing but prices and counts is kept", seen, false)
+end
+
 -- ---- with the tab library: a real auction house tab, whose page is the posting list ----
 do
   local made, selected = {}, nil
@@ -1381,7 +1430,9 @@ do
   check("tab library: the page shows what came back unsold", tab.page.side ~= nil and tab.page.side[1].text ~= nil, true)
   local box = tab.page.sell
   check("tab library: the page has a sell box", box ~= nil, true)
-  check("tab library: four pages behind the buttons", #tab.page.navs .. " " .. tab.page.current, "4 Sell")
+  check("tab library: five pages behind the buttons", #tab.page.navs .. " " .. tab.page.current, "5 Sell")
+  tab.page.navs[5].onOnClick(tab.page.navs[5])
+  check("tab library: Deals opens", tab.page.current, "Deals")
   tab.page.navs[4].onOnClick(tab.page.navs[4])
   check("tab library: My auctions opens", tab.page.current .. " " .. tostring(tab.page.pages["My auctions"].shown), "My auctions true")
   tab.page.navs[2].onOnClick(tab.page.navs[2])

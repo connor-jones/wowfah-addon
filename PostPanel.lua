@@ -547,7 +547,7 @@ local function makeTab(ah)
   if not (lib and lib.CreateTab) then return false end
   if lib:DoesIDExist(TAB_ID) then return true end
   panel = panel or ns._buildPost(ah, true)
-  lib:CreateTab(TAB_ID, panel, "wowfah", "wowfah: worth posting")
+  lib:CreateTab(TAB_ID, panel, "wowfah", "wowfah")
   panel:SetScript("OnShow", function() pcall(ns.RefreshPostPanel) end)
   return true
 end

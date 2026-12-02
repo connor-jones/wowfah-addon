@@ -4,7 +4,7 @@
 -- Other players' names are never stored.
 
 local ADDON, ns = ...
-ns.VERSION = "0.18.0"
+ns.VERSION = "0.19.0"
 ns.SEP = "|"
 
 local MAX_SIGHTINGS, MAX_OWNED, MAX_POSTINGS, MAX_SEEN, MAX_EVENTS, MAX_GOLD = 4000, 400, 300, 400, 20000, 600
@@ -101,6 +101,7 @@ function ns.CharHouse()
   local region = REGION[ns.Try(GetCurrentRegion) or 0]
   local faction = ns.Try(UnitFactionGroup, "player")
   if not (region and faction and faction ~= "" and faction ~= "Neutral") then return nil end
+  if rule("PvPRuleset") == "" or rule("RPRuleset") == "" then return nil end       -- the game would not say: make no claim
   local pvp, rp = rule("PvPRuleset") == "1", rule("RPRuleset") == "1"
   local ruleset = (pvp and rp and "RP-PvP") or (pvp and "PvP") or (rp and "RP") or "Normal"
   return region .. " " .. ruleset .. " " .. faction, region .. " " .. ruleset

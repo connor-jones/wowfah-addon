@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.19.0
+
+- New: a **Deals page** on the wowfah tab. Scan the auction house reads every auction on your house (the game allows
+  it every 15 minutes) and lists what is on sale at least a fifth under the market price right now, on things that
+  sell every day, with the profit each after the cut. Click one to open it on the Buy page. Nothing from the scan
+  is uploaded and sellers' names are never kept.
+- Better: after a scan, every price on the Sell, Buy and Lists pages is live for ten minutes.
+- Fixed: a search sent while the game was still busy with the last one could be lost. Searches now wait their turn.
+- Fixed: if the game will not say which ruleset a realm is, the price list is no longer called wrong.
+
 ## 0.18.0
 
 - Fixed: **prices for the wrong auction house**. The Sync list is for one house. If it was for another faction or

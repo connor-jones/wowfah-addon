@@ -197,9 +197,10 @@ end
 -- the row of page buttons, and the two pages behind them. `page` is the tab's page with the Sell page built on it.
 function ns.BuildPages(page)
   local C = ns.C
-  page.pages = { Buy = ns.BuildBuy(page, overlay), Lists = ns.BuildLists(page, overlay, ROWS), ["My auctions"] = buildMine(page) }
+  page.pages = { Buy = ns.BuildBuy(page, overlay), Lists = ns.BuildLists(page, overlay, ROWS), ["My auctions"] = buildMine(page),
+    Deals = ns.BuildDeals(page, overlay, ROWS) }
   page.navs = {}
-  local names = { "Sell", "Buy", "Lists", "My auctions" }
+  local names = { "Sell", "Buy", "Lists", "My auctions", "Deals" }
   local function show(name)
     page.current = name
     for key, f in pairs(page.pages) do
@@ -223,7 +224,7 @@ function ns.BuildPages(page)
   end
   page.ShowPage = show
   local nav = CreateFrame("Frame", nil, page)
-  nav:SetSize(4 * 84, 22)
+  nav:SetSize(5 * 84, 22)
   nav:SetPoint("BOTTOMRIGHT", page, "TOPRIGHT", 0, 4)            -- above the page, in the window's own header strip
   if nav.SetFrameLevel and page.GetFrameLevel then nav:SetFrameLevel((page:GetFrameLevel() or 1) + 10) end
   for i, name in ipairs(names) do

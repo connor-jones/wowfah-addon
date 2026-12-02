@@ -147,15 +147,25 @@ function ns.LookAt(item, done)
   want = w
   local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
   local sorts = { { sortOrder = order, reverseSort = false } }
-  -- as the game's own sell frames do: the by-item search is for equipment only; everything else is the ordinary search
-  if w.equipment and C_AuctionHouse.SendSellSearchQuery then
-    ns.Try(C_AuctionHouse.SendSellSearchQuery, key, sorts, false)
-  else
-    ns.Try(C_AuctionHouse.SendSearchQuery, key, sorts, false)
+  local tries = 0
+  local function send()
+    if want ~= w then return end
+    if not ns._ready() and tries < 8 and C_Timer and C_Timer.After then        -- wait for the game rather than lose the search
+      tries = tries + 1
+      C_Timer.After(0.4, send)
+      return
+    end
+    -- as the game's own sell frames do: the by-item search is for equipment only; everything else is the ordinary search
+    if w.equipment and C_AuctionHouse.SendSellSearchQuery then
+      ns.Try(C_AuctionHouse.SendSellSearchQuery, key, sorts, false)
+    else
+      ns.Try(C_AuctionHouse.SendSearchQuery, key, sorts, false)
+    end
+    if C_Timer and C_Timer.After then
+      C_Timer.After(4, function() if want == w and not w.ladder and w.done then pcall(w.done, nil, w) end end)
+    end
   end
-  if C_Timer and C_Timer.After then
-    C_Timer.After(4, function() if want == w and not w.ladder and w.done then pcall(w.done, nil, w) end end)
-  end
+  send()
   return true
 end
 
@@ -226,6 +236,7 @@ local function ready()
   if not (C_AuctionHouse and C_AuctionHouse.IsThrottledMessageSystemReady) then return true end
   return ns.Try(C_AuctionHouse.IsThrottledMessageSystemReady) ~= false
 end
+ns._ready = ready
 
 local pump
 local function finish(ladder, commodity)
@@ -282,11 +293,21 @@ function ns.PriceMany(ids, done)
   local a = { want = want, done = done }
   asking = a
   local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
-  ns.Try(C_AuctionHouse.SearchForItemKeys, keys, { { sortOrder = order, reverseSort = false } })
-  note("priced " .. #keys .. " keys")
-  if C_Timer and C_Timer.After then
-    C_Timer.After(5, function() if asking == a then asking = nil; note("no answer to the list"); pcall(done, nil) end end)
+  local tries = 0
+  local function send()
+    if asking ~= a then return end
+    if not ready() and tries < 8 and C_Timer and C_Timer.After then          -- the game is busy with the last message: wait, do not lose this one
+      tries = tries + 1
+      C_Timer.After(0.4, send)
+      return
+    end
+    ns.Try(C_AuctionHouse.SearchForItemKeys, keys, { { sortOrder = order, reverseSort = false } })
+    note("priced " .. #keys .. " keys after " .. tries .. " waits")
+    if C_Timer and C_Timer.After then
+      C_Timer.After(5, function() if asking == a then asking = nil; note("no answer to the list"); pcall(done, nil) end end)
+    end
   end
+  send()
   return true
 end
 
