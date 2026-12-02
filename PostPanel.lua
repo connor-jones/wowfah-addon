@@ -126,6 +126,7 @@ local function build(parent, page)
     f.help:SetPoint("BOTTOMLEFT", 284, 7)
     f.help:SetText("Click a line to see its listings, a price to post at and its graph.")
     f.sell = ns.BuildSell(f)
+    if ns.BuildPages then pcall(ns.BuildPages, f) end
   else
     local x = ns.Button(f, "x", 22, function() ns.ShowPostPanel(false); ns.Print("The posting list is hidden. /wowfah post brings it back.") end)
     x:SetPoint("TOPRIGHT", -6, -5)

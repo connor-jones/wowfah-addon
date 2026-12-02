@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.16.0
+
+- New: **page buttons on the wowfah tab**: Sell, Buy and My auctions.
+- New: **My auctions**. Lists your auctions with the time left. Check prices looks each item up once and marks the
+  ones that are no longer the cheapest, with the price to relist at. Cancel on a line cancels that one auction.
+- New: **Buy**, a shopping list. Add things by name or link with how many you want, then Search list: each line shows
+  the lowest listing, whether that is cheap, usual or dear against the market price, the week's change, and what the
+  quantity costs taking the cheapest listings first. The list's total is at the bottom. Click a line to open the item
+  in the game's own Buy tab.
+
 ## 0.15.1
 
 - Fixed: the Sell box on the wowfah tab now reads the listings itself for every item. Before, it only filled in after

@@ -1172,6 +1172,84 @@ do
   WowfahPrices.h = nil
 end
 
+-- ---- My auctions: are yours still the cheapest, and one press to cancel ----
+do
+  local asked, cancelled = {}, {}
+  local answers = {}
+  C_Timer = C_Timer or {}
+  local realAfter = C_Timer.After
+  C_Timer.After = function(_, fn) end                       -- the pause between look-ups: the test moves the line on by hand
+  C_AuctionHouse.SendSearchQuery = function(key) asked[#asked + 1] = key.itemID end
+  C_AuctionHouse.MakeItemKey = function(id) return { itemID = id } end
+  C_AuctionHouse.GetNumCommoditySearchResults = function(id) return #(answers[id] or {}) end
+  C_AuctionHouse.GetCommoditySearchResultInfo = function(id, i) return answers[id][i] end
+  C_AuctionHouse.CancelAuction = function(id) cancelled[#cancelled + 1] = id end
+  C_AuctionHouse.CanCancelAuction = function(id) return id ~= 903 end
+  ns.ClearLooks()
+  ns.ownedNow = { [901] = { id = 4306, name = "Silk Cloth", qty = 20, each = 500, left = 7200, key = { itemID = 4306 } },
+    [902] = { id = 3860, name = "Mithril Bar", qty = 5, each = 1000, left = 600, key = { itemID = 3860 } },
+    [903] = { id = 3860, name = "Mithril Bar", qty = 2, each = 1200, left = 600, key = { itemID = 3860 } },
+    [904] = { id = 2589, name = "Linen Cloth", qty = 9, each = 20, left = 600, sold = true } }
+  check("my auctions: nothing is claimed before a check", ns.MyAuctionRows()[1].state, nil)
+  check("my auctions: sold ones are not listed", #ns.MyAuctionRows(), 3)
+  local ticks = 0
+  check("check prices: one look-up an item, not one an auction", ns.CheckAuctions(function() ticks = ticks + 1 end), 2)
+  check("check prices: one search at a time", #asked, 1)
+  answers[4306] = { { unitPrice = 480, quantity = 5, numOwnerItems = 0 }, { unitPrice = 500, quantity = 20, numOwnerItems = 20 } }
+  answers[3860] = { { unitPrice = 1000, quantity = 5, numOwnerItems = 5 }, { unitPrice = 1200, quantity = 2, numOwnerItems = 2 } }
+  local first = asked[1]
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", first)
+  local n, busy = ns._looks()
+  check("check prices: the answer frees the line", ticks .. " " .. tostring(busy == nil), "1 true")
+  ns.LookKey(1, { itemID = 1 }, function() end)             -- the pause is over: the next goes out
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", asked[#asked - 1] == first and asked[#asked] or asked[#asked - 1])
+  ns.ClearLooks()
+  checked = ns._checked()
+  checked[4306] = checked[4306] or { other = 480 }
+  checked[3860] = checked[3860] or {}
+  local rows = ns.MyAuctionRows()
+  check("my auctions: the beaten one comes first, with a price to relist at", rows[1].name .. " " .. rows[1].state .. " " .. rows[1].relist, "Silk Cloth beaten 479")
+  check("my auctions: only yours listed", rows[2].state, "alone")
+  check("cancel: not without a click", select(2, ns.CancelNow(901)), "cancelling needs a click")
+  check("cancel: one press, one auction", ns.CancelNow(901, true) .. " " .. #cancelled .. " " .. cancelled[1], "cancelled 1 901")
+  check("cancel: the game's refusal is passed on", ns.CancelNow(903, true), nil)
+  check("and nothing more was cancelled", #cancelled, 1)
+
+  -- ---- Buy: a shopping list priced against the listings ----
+  WowfahPrices = { at = time() - 600, house = "EU Normal Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 } }, n = { [4306] = "Silk Cloth", [3860] = "Mithril Bar" } }
+  ns._lookup.reset()
+  WowfahLedgerDB.shop = nil
+  check("shopping list: add by name", ns.ShopAdd("silk", 30).id, 4306)
+  check("shopping list: add by link", ns.ShopAdd("|cffffffff|Hitem:3860::::|h[Mithril Bar]|h|r", 4).id, 3860)
+  check("shopping list: adding again adds to the count", ns.ShopAdd("Silk Cloth", 10).qty .. " " .. #ns.ShopList(), "40 2")
+  check("shopping list: an unknown name is refused", select(2, ns.ShopAdd("zzzz")), "No item called that in the price list.")
+  local L = ns.Ladder({ { price = 400, qty = 25 }, { price = 480, qty = 10 }, { price = 450, qty = 50, mine = true }, { price = 600, qty = 100 } })
+  local cost, got, top = ns.BuyCost(L, 40)
+  check("buying 40: cheapest first, your own left out", cost .. " " .. got .. " " .. top, (25 * 400 + 10 * 480 + 5 * 600) .. " 40 600")
+  check("buying more than is listed", select(2, ns.BuyCost(ns.Ladder({ { price = 400, qty = 3 } }), 40)), 3)
+  ns._found()[4306] = L
+  local view, total, short = ns.ShopView()
+  check("shopping list: a line that has been searched", view[1].lowest .. " " .. view[1].mark .. " " .. view[1].cost, "400 cheap " .. cost)
+  check("shopping list: a line not searched yet says nothing", view[2].searched, nil)
+  check("shopping list: the total so far", total .. " " .. short, cost .. " 0")
+  ns._found()[4306] = ns.Ladder({ { price = 700, qty = 3 } })
+  view, total, short = ns.ShopView()
+  check("shopping list: dear, and short of stock", view[1].mark .. " " .. short, "dear 1")
+  asked = {}
+  check("search list: one look-up a line", ns.ShopSearch(function() end), 2)
+  ns.ClearLooks()
+  ns.ShopRemove(1)
+  check("shopping list: remove", #ns.ShopList() .. " " .. ns.ShopList()[1].id, "1 3860")
+  local typed
+  AuctionHouseFrameDisplayMode = { Buy = { "buy" } }
+  AuctionHouseFrame = frame()
+  AuctionHouseFrame.SetDisplayMode = function(_, m) typed = "mode" end
+  AuctionHouseFrame.SearchBar = { SetSearchText = function(_, t) typed = typed .. " " .. t end, StartSearch = function() typed = typed .. " go" end }
+  check("a line opens in the game's Buy tab", ns.OpenBuy("Silk Cloth") and typed, "mode Silk Cloth go")
+  C_Timer.After = realAfter
+  WowfahLedgerDB.shop = nil
+end
+
 -- ---- with the tab library: a real auction house tab, whose page is the posting list ----
 do
   local made, selected = {}, nil
@@ -1197,6 +1275,12 @@ do
   check("tab library: the page shows what came back unsold", tab.page.side ~= nil and tab.page.side[1].text ~= nil, true)
   local box = tab.page.sell
   check("tab library: the page has a sell box", box ~= nil, true)
+  check("tab library: three pages behind the buttons", #tab.page.navs .. " " .. tab.page.current, "3 Sell")
+  tab.page.navs[3].onOnClick(tab.page.navs[3])
+  check("tab library: My auctions opens", tab.page.current .. " " .. tostring(tab.page.pages["My auctions"].shown), "My auctions true")
+  tab.page.navs[2].onOnClick(tab.page.navs[2])
+  check("tab library: Buy opens and the other closes", tostring(tab.page.pages.Buy.shown) .. " " .. tostring(tab.page.pages["My auctions"].shown), "true false")
+  tab.page.navs[1].onOnClick(tab.page.navs[1])
   for _, e in ipairs({ box.qty, box.gold, box.silver, box.copper }) do e.GetText = function(self) return self.text end end
   local bags = { { itemID = 4306, stackCount = 20, quality = 1 }, { itemID = 3860, stackCount = 5, quality = 1 } }
   C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 2 or 0 end

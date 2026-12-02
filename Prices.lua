@@ -46,7 +46,7 @@ local function readOwned()
       local name = info.itemLink and tostring(info.itemLink):match("%[(.-)%]")
       if not name and itemID > 0 then name = (C_Item and C_Item.GetItemInfo and ns.Try(C_Item.GetItemInfo, itemID)) or (GetItemInfo and ns.Try(GetItemInfo, itemID)) end
       now[info.auctionID] = { id = itemID, name = name or ("item " .. itemID), qty = qty, each = each,
-        left = tonumber(info.timeLeftSeconds), sold = info.status == 1 }
+        left = tonumber(info.timeLeftSeconds), sold = info.status == 1, key = info.itemKey, auctionID = info.auctionID }
       if not ownedSeen[info.auctionID] then
         ownedSeen[info.auctionID] = true
         -- auctionID|itemID|time|character|map|price each|quantity

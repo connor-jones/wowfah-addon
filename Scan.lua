@@ -75,6 +75,9 @@ function ns.Ladder(rows)
   end
   out.base = order[first]
   out.baseMine = out.base and out.base.mine or false
+  for i = first, #order do                      -- the cheapest listing that is somebody else's
+    if not order[i].mine then out.other = order[i]; break end
+  end
   return out
 end
 
@@ -150,30 +153,81 @@ function ns.FindInBags(id)
   return bag, slot, n
 end
 
-local function arrived()
+local function readCommodity(id)
   local rows = {}
-  if want.commodity then
-    local n = ns.Try(C_AuctionHouse.GetNumCommoditySearchResults, want.id) or 0
-    for i = 1, math.min(n, 300) do
-      local r = ns.Try(C_AuctionHouse.GetCommoditySearchResultInfo, want.id, i)
-      if type(r) == "table" then
-        rows[#rows + 1] = { price = tonumber(r.unitPrice), qty = tonumber(r.quantity) or 0, mine = (tonumber(r.numOwnerItems) or 0) >= (tonumber(r.quantity) or 1) }
-      end
-    end
-  else
-    local n = ns.Try(C_AuctionHouse.GetNumItemSearchResults, want.key) or 0
-    for i = 1, math.min(n, 300) do
-      local r = ns.Try(C_AuctionHouse.GetItemSearchResultInfo, want.key, i)
-      if type(r) == "table" and r.buyoutAmount and tonumber(r.buyoutAmount) > 0 then          -- bid-only auctions set no price to beat
-        rows[#rows + 1] = { price = tonumber(r.buyoutAmount), qty = tonumber(r.quantity) or 1, mine = r.containsOwnerItem and true or false }
-      end
+  local n = ns.Try(C_AuctionHouse.GetNumCommoditySearchResults, id) or 0
+  for i = 1, math.min(n, 300) do
+    local r = ns.Try(C_AuctionHouse.GetCommoditySearchResultInfo, id, i)
+    if type(r) == "table" then
+      rows[#rows + 1] = { price = tonumber(r.unitPrice), qty = tonumber(r.quantity) or 0, mine = (tonumber(r.numOwnerItems) or 0) >= (tonumber(r.quantity) or 1) }
     end
   end
-  local ladder = ns.Ladder(rows)
+  return rows
+end
+
+local function readItems(key)
+  local rows = {}
+  local n = ns.Try(C_AuctionHouse.GetNumItemSearchResults, key) or 0
+  for i = 1, math.min(n, 300) do
+    local r = ns.Try(C_AuctionHouse.GetItemSearchResultInfo, key, i)
+    if type(r) == "table" and r.buyoutAmount and tonumber(r.buyoutAmount) > 0 then          -- bid-only auctions set no price to beat
+      rows[#rows + 1] = { price = tonumber(r.buyoutAmount), qty = tonumber(r.quantity) or 1, mine = r.containsOwnerItem and true or false }
+    end
+  end
+  return rows
+end
+
+local function arrived()
+  local ladder = ns.Ladder(want.commodity and readCommodity(want.id) or readItems(want.key))
   if ladder.base then ns.Remember(want.id, ladder.base.price) end
   want.ladder = ladder
   if want.done then pcall(want.done, ladder, want) end
 end
+
+-- ---- a line of look-ups, one at a time, for checking your auctions or pricing a shopping list ----
+-- Each is the same search the game sends when you open an item. They go one after another with a pause between,
+-- far under the game's limit of a hundred a minute, and only after the player pressed a button asking for them.
+local line, busy = {}, nil
+local PAUSE, PATIENCE = 0.35, 3
+ns._looks = function() return #line, busy end
+
+local pump
+local function finish(ladder)
+  local b = busy
+  if not b then return end
+  busy = nil
+  if ladder and ladder.base then ns.Remember(b.id, ladder.base.price) end
+  pcall(b.done, ladder, b)
+  if C_Timer and C_Timer.After then C_Timer.After(PAUSE, pump) else pump() end
+end
+
+pump = function()
+  if busy or #line == 0 then return end
+  local b = table.remove(line, 1)
+  busy = b
+  local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
+  ns.Try(C_AuctionHouse.SendSearchQuery, b.key, { { sortOrder = order, reverseSort = false } }, false)
+  if C_Timer and C_Timer.After then C_Timer.After(PATIENCE, function() if busy == b then finish(nil) end end) end
+end
+
+-- done(ladder or nil, { id, key }) once the game answers or gives up
+function ns.LookKey(id, key, done)
+  if not (C_AuctionHouse and C_AuctionHouse.SendSearchQuery and id and done) then return false end
+  key = key or (C_AuctionHouse.MakeItemKey and ns.Try(C_AuctionHouse.MakeItemKey, id))
+  if type(key) ~= "table" then return false end
+  line[#line + 1] = { id = id, key = key, done = done }
+  pump()
+  return true
+end
+
+function ns.ClearLooks() line, busy = {}, nil end
+
+ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
+  if busy and itemID == busy.id then finish(ns.Ladder(readCommodity(itemID))) end
+end)
+ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
+  if busy and type(itemKey) == "table" and itemKey.itemID == busy.id then finish(ns.Ladder(readItems(itemKey))) end
+end)
 
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
   if want and want.commodity and itemID == want.id then pcall(arrived) end
@@ -181,7 +235,7 @@ end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
   if want and not want.commodity and type(itemKey) == "table" and itemKey.itemID == want.id then pcall(arrived) end
 end)
-ns.On("AUCTION_HOUSE_CLOSED", function() want = nil end)
+ns.On("AUCTION_HOUSE_CLOSED", function() want = nil; ns.ClearLooks() end)
 
 -- how many of this item can go in one posting from that slot's stack and its fellows
 function ns.CanPost(w)
