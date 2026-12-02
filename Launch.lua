@@ -164,9 +164,7 @@ local function attach(parent)
   b:SetPoint("BOTTOMRIGHT", parent, "TOPRIGHT", -6, 1)
   b:SetText("wowfah Ledger")
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
-  b:SetScript("OnClick", click)
-  b:SetScript("OnEnter", function(self) tip(self, "ANCHOR_TOP") end)
-  b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  b:SetScript("OnClick", click)          -- no hover box here: the gold panel already shows it all
 end
 
 ns.On("AUCTION_HOUSE_SHOW", function() pcall(attach, AuctionHouseFrame or AuctionFrame) end)

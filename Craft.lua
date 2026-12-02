@@ -123,9 +123,24 @@ table.insert(ns.views, { tab = "Crafts", prices = true, heads = { "SELLS", "", "
     tt:AddDoubleLine("Materials", ns.Coins(c.cost), 0.83, 0.64, 0.30, 1, 1, 1)
     tt:AddDoubleLine("Sells for, after the cut", ns.Coins(c.revenue), 0.83, 0.64, 0.30, 1, 1, 1)
     tt:AddLine("Click for the item's prices", 0.6, 0.65, 0.6)
+    tt:AddLine("Shift-click to add its materials to your shopping list", 0.6, 0.65, 0.6)
   end,
-  click = function(c) if ns.LookupSelect then ns.LookupSelect(c.out); ns.ShowTab("Prices") end end,
+  click = function(c)
+    if IsShiftKeyDown and IsShiftKeyDown() and ns.CraftToList then ns.Print(ns.CraftToList(c, 1))
+    elseif ns.LookupSelect then ns.LookupSelect(c.out); ns.ShowTab("Prices") end
+  end,
 })
+
+-- put the materials for `times` crafts of a recipe on the shopping list in view. -> a line saying what was done
+function ns.CraftToList(c, times)
+  if not (ns.ListAdd and type(c) == "table" and type(c.reagents) == "table") then return "That recipe has no materials listed." end
+  local n = 0
+  for _, r in ipairs(c.reagents) do
+    if r.id and ns.ListAdd("", (r.qty or 1) * (times or 1), r.id) then n = n + 1 end
+  end
+  local lists, at = ns.Lists()
+  return string.format("Added %d material%s for %s to the list %s.", n, n == 1 and "" or "s", tostring(c.name), lists[at].name)
+end
 
 function ns.PrintCrafts()
   if type(WowfahPrices) ~= "table" then

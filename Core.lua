@@ -4,7 +4,7 @@
 -- Other players' names are never stored.
 
 local ADDON, ns = ...
-ns.VERSION = "0.17.0"
+ns.VERSION = "0.18.0"
 ns.SEP = "|"
 
 local MAX_SIGHTINGS, MAX_OWNED, MAX_POSTINGS, MAX_SEEN, MAX_EVENTS, MAX_GOLD = 4000, 400, 300, 400, 20000, 600
@@ -93,6 +93,27 @@ local function rule(name)
   local v = ns.Try(C_GameRules.IsGameRuleActive, Enum.GameRule[name])
   if v == nil then return "" end
   return v and "1" or "0"
+end
+
+-- the auction house this character trades on, written the way the website and the Sync list write it: "EU PvP Horde"
+local REGION = { "US", "KR", "EU", "TW", "CN" }
+function ns.CharHouse()
+  local region = REGION[ns.Try(GetCurrentRegion) or 0]
+  local faction = ns.Try(UnitFactionGroup, "player")
+  if not (region and faction and faction ~= "" and faction ~= "Neutral") then return nil end
+  local pvp, rp = rule("PvPRuleset") == "1", rule("RPRuleset") == "1"
+  local ruleset = (pvp and rp and "RP-PvP") or (pvp and "PvP") or (rp and "RP") or "Normal"
+  return region .. " " .. ruleset .. " " .. faction, region .. " " .. ruleset
+end
+
+-- nil when the Sync list is for this character's auction house (or names none); otherwise the two names
+function ns.HouseMismatch()
+  local t = WowfahPrices
+  local list = type(t) == "table" and type(t.house) == "string" and t.house ~= "" and t.house or nil
+  local mine, realm = ns.CharHouse()
+  if not (list and mine) or list == mine then return nil end
+  if list == realm .. " Blackwater" then return nil end          -- the neutral house of the same ruleset: either faction uses it
+  return list, mine
 end
 
 function ns.CharKey()

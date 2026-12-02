@@ -85,6 +85,11 @@ function ns.SitePrice(itemID)
   local t = WowfahPrices
   if type(t) ~= "table" or type(t.p) ~= "table" or type(t.at) ~= "number" then return nil end
   if time() - t.at > 36 * 3600 then return nil end
+  if ns.checkedHouse ~= (t.house or "") then           -- worked out once for each list, not for every price asked
+    ns.checkedHouse = t.house or ""
+    ns.wrongHouse = ns.HouseMismatch and ns.HouseMismatch() and true or false
+  end
+  if ns.wrongHouse then return nil end            -- the list is for another faction or ruleset: saying nothing beats saying it wrong
   local p = t.p[itemID]
   if type(p) == "number" and p > 0 then return p, t.at end
   -- { market, lowest, sold a day, market a week ago (0 or missing when it was not selling then) }

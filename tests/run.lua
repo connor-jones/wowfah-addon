@@ -408,7 +408,7 @@ check("tooltip lines can be switched off", #tipLines, 3)
 WowfahLedgerDB.tips = true
 check("posting line names your last sale", ns2.PostingLine(3860):match("^Your last sale ") ~= nil, true)
 -- 0.9.0: the cut by house, what you keep when posting, crafting profit, guild price answers
-WowfahPrices = { at = time() - 1800, house = "EU Normal Horde", p = { [3860] = { 1090, 1000, 42 }, [3858] = { 400, 380, 300 }, [2589] = { 20, 18, 900 } } }
+WowfahPrices = { at = time() - 1800, house = "EU PvP Horde", p = { [3860] = { 1090, 1000, 42 }, [3858] = { 400, 380, 300 }, [2589] = { 20, 18, 900 } } }
 check("the seller keeps 95% at a faction house", ns2.Keep(), 0.95)
 check("posting line says what you keep", ns2.PostingLine(3860):find("you keep ", 1, true) ~= nil, true)
 do
@@ -877,7 +877,7 @@ check("unsold: counts what came back", silk and silk.failed, 3)
 check("unsold: and the deposits that went with it", silk and silk.lost, 120)
 check("unsold: never sold in three tries", silk and silk.advice, "Stop posting it: never sold in 3 tries")
 check("record line", ns.RecordLine(4306), "posted 3, sold 0, 3 came back, 1s 20c in deposits lost")
-WowfahPrices = { at = time() - 600, house = "EU Normal Horde", p = { [4306] = { 300, 240, 30 }, [3860] = { 1090, 1000, 42 } } }
+WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 300, 240, 30 }, [3860] = { 1090, 1000, 42 } } }
 ns.AddEvent("sale", 4306, "Silk Cloth", 20, 5000, 0, 250, 4750, 880004)
 for _, u in ipairs(ns.Unsold()) do if u.id == 4306 then silk = u end end
 check("unsold: with a price list, relist near the lowest listed", silk.advice, "Relist near 2s 40c, the lowest listed")
@@ -967,7 +967,7 @@ WowfahLedgerDB.soldAlert = nil
 -- ---- looking an item up: search, the card, week change, history and the profit sum ----
 local names = { [4306] = "Silk Cloth", [3860] = "Mithril Bar", [2589] = "Linen Cloth", [7078] = "Essence of Fire" }
 C_Item.GetItemInfo = function(id) local n = names[id]; if n then return n, nil, 1, nil, nil, nil, nil, nil, nil, nil, ({ [4306] = 150, [3860] = 500 })[id] end end
-WowfahPrices = { at = time() - 600, house = "EU Normal Horde",
+WowfahPrices = { at = time() - 600, house = "EU PvP Horde",
   p = { [4306] = { 300, 240, 30, 250 }, [3860] = { 1090, 1000, 42, 1200 }, [7078] = { 50000, 30000, 12 }, [2589] = { 20, 18, 900, 20 } },
   h = { [4306] = { 250, 260, 255, 270, 280, 300 } } }
 ns._lookup.reset()
@@ -1085,7 +1085,7 @@ do
   check("ladder: a real stack at a low price is the market, not a mistake", crash.outlier == nil and crash.base.price, 100)
   local mine = ns.Ladder({ { price = 480, qty = 5, mine = true }, { price = 500, qty = 9 } })
   check("ladder: your own listing at the bottom is known as yours", mine.baseMine, true)
-  WowfahPrices = { at = time() - 600, house = "EU Normal Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [7078] = { 50000, 30000, 0.2 } } }
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [7078] = { 50000, 30000, 0.2 } } }
   local s1 = ns.Suggest(4306, L)
   check("suggest: one copper under the lowest", s1.price .. " " .. s1.duration, "479 2")
   check("suggest: yours already lowest, so match it", ns.Suggest(4306, mine).price, 480)
@@ -1190,8 +1190,12 @@ do
     [902] = { id = 3860, name = "Mithril Bar", qty = 5, each = 1000, left = 600, key = { itemID = 3860 } },
     [903] = { id = 3860, name = "Mithril Bar", qty = 2, each = 1200, left = 600, key = { itemID = 3860 } },
     [904] = { id = 2589, name = "Linen Cloth", qty = 9, each = 20, left = 600, sold = true } }
-  check("my auctions: nothing is claimed before a check", ns.MyAuctionRows()[1].state, nil)
-  check("my auctions: sold ones are not listed", #ns.MyAuctionRows(), 3)
+  check("my auctions: what has sold comes first", ns.MyAuctionRows()[1].state .. " " .. ns.MyAuctionRows()[1].name, "sold Linen Cloth")
+  check("my auctions: nothing is claimed about the rest before a check", ns.MyAuctionRows()[2].state, nil)
+  local up, collected = 0, 0
+  for _, r in ipairs(ns.MyAuctionRows()) do if r.state == "collected" then collected = collected + 1 else up = up + 1 end end
+  check("my auctions: every auction is listed", up, 4)
+  check("my auctions: sales collected in the last two days are listed after them", collected > 0 and ns.MyAuctionRows()[#ns.MyAuctionRows()].state, "collected")
   local ticks = 0
   check("check prices: one look-up an item, not one an auction", ns.CheckAuctions(function() ticks = ticks + 1 end), 2)
   check("check prices: one search at a time", #asked, 1)
@@ -1208,8 +1212,8 @@ do
   checked[4306] = checked[4306] or { other = 480 }
   checked[3860] = checked[3860] or {}
   local rows = ns.MyAuctionRows()
-  check("my auctions: the beaten one comes first, with a price to relist at", rows[1].name .. " " .. rows[1].state .. " " .. rows[1].relist, "Silk Cloth beaten 479")
-  check("my auctions: only yours listed", rows[2].state, "alone")
+  check("my auctions: beaten comes after sold, with a price to relist at", rows[2].name .. " " .. rows[2].state .. " " .. rows[2].relist, "Silk Cloth beaten 479")
+  check("my auctions: only yours listed", rows[3].state, "alone")
   check("cancel: not without a click", select(2, ns.CancelNow(901)), "cancelling needs a click")
   check("cancel: one press, one auction", ns.CancelNow(901, true) .. " " .. #cancelled .. " " .. cancelled[1], "cancelled 1 901")
   check("cancel: the game's refusal is passed on", ns.CancelNow(903, true), nil)
@@ -1221,7 +1225,7 @@ end
 
 -- ---- buying: sums over the listings, the purchase calls, lists priced in one request ----
 do
-  WowfahPrices = { at = time() - 600, house = "EU Normal Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [2589] = { 20, 18, 900 } },
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [2589] = { 20, 18, 900 } },
     n = { [4306] = "Silk Cloth", [3860] = "Mithril Bar", [2589] = "Linen Cloth" } }
   ns._lookup.reset()
   local L = ns.Ladder({ { price = 400, qty = 25 }, { price = 480, qty = 10 }, { price = 450, qty = 50, mine = true }, { price = 600, qty = 100 } })
@@ -1320,7 +1324,36 @@ do
   check("lists: delete a list", #ns.Lists(), 1)
   ns.ListDelete(1)
   check("lists: there is always one", #ns.Lists(), 1)
+  WowfahLedgerDB.lists = nil
+  check("a recipe's materials go on the list", ns.CraftToList({ name = "Bolt of Silk", reagents = { { id = 4306, qty = 4 }, { id = 3860, qty = 1 } } }, 3),
+    "Added 2 materials for Bolt of Silk to the list Shopping list.")
+  check("times the number of crafts", ns.Lists()[1].items[1].qty .. " " .. ns.Lists()[1].items[2].qty, "12 3")
   WowfahLedgerDB.lists, WowfahLedgerDB.bank, WowfahLedgerDB.bought = nil, nil, nil
+end
+
+-- ---- the price list has to be for this character's auction house ----
+do
+  check("this character's house, named as the website names it", (ns.CharHouse()), "EU PvP Horde")
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 30, 500 } } }
+  check("the right house: prices are used", (ns.SitePrice(4306)), 520)
+  WowfahPrices = { at = time() - 600, house = "EU Normal Alliance", p = { [4306] = { 520, 480, 30, 500 } } }
+  check("another house: said, with both names", table.concat({ ns.HouseMismatch() }, " | "), "EU Normal Alliance | EU PvP Horde")
+  check("another house: its prices are not used", ns.SitePrice(4306), nil)
+  check("another house: the reason is given in a line", ns.NoPricesWhy(), "Prices are for EU Normal Alliance, not this character.")
+  WowfahPrices = { at = time() - 600, house = "EU PvP Blackwater", p = { [4306] = { 520, 480, 30, 500 } } }
+  check("the neutral house of the same ruleset is fine", ns.HouseMismatch() == nil and (ns.SitePrice(4306)), 520)
+  WowfahPrices = { at = time() - 600, p = { [4306] = { 520, 480, 30, 500 } } }
+  check("a list that names no house is taken as it is", (ns.SitePrice(4306)), 520)
+  -- live prices are kept for ten minutes
+  ns.NoteLive(4306, 470, 90)
+  check("live price: known just after the game said it", table.concat({ ns.LivePrice(4306) }, " "), "470 90 0")
+  ns.NoteLive(3860, nil, 0)
+  check("live price: nothing listed is also knowledge", tostring(ns.LiveKnown(3860)) .. " " .. tostring((ns.LivePrice(3860))), "true nil")
+  now = now + 700
+  check("live price: forgotten after ten minutes", ns.LiveKnown(4306), false)
+  now = now - 700
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 30, 500 }, [3860] = { 1090, 1000, 42 }, [2589] = { 20, 18, 900 } },
+    n = { [4306] = "Silk Cloth", [3860] = "Mithril Bar", [2589] = "Linen Cloth" } }
 end
 
 -- ---- with the tab library: a real auction house tab, whose page is the posting list ----
@@ -1416,6 +1449,18 @@ do
   bags = { [2] = bags[2] }
   ns3.frame.onOnEvent(ns3.frame, "BAG_UPDATE_DELAYED")
   check("post again: nothing left, so the next item is opened", box.item and box.item.id, 3860)
+  check("the length chosen earlier is still chosen on the next item", box.duration .. " " .. tostring(WowfahLedgerDB.sellLength), "1 1")
+  -- a quantity that was typed stays for the next post of the same item
+  bags = { { itemID = 4306, stackCount = 20, quality = 1 } }
+  C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end
+  ns3.SellPick(tab.page, { id = 4306, name = "Silk Cloth", qty = 20, bag = 0, slot = 1 })
+  ns3.frame.onOnEvent(ns3.frame, "COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
+  box.qty:SetText("3"); box.qty.onOnTextChanged(box.qty, true)
+  box.post.onOnClick(box.post)
+  bags[1].stackCount = 17
+  ns3.frame.onOnEvent(ns3.frame, "BAG_UPDATE_DELAYED")
+  ns3.frame.onOnEvent(ns3.frame, "COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
+  check("post again: the quantity you chose is kept, not the whole stack", box.qty.text, "3")
   -- no price list (the addon was just reinstalled): the list still shows what can be sold, and says why prices are missing
   local keptPrices = WowfahPrices
   WowfahPrices = nil

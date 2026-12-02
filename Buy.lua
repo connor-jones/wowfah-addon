@@ -126,7 +126,7 @@ local SEARCH_ROWS = 13
 
 function ns.BuildBuy(page, overlay)
   local C = ns.C
-  local f = overlay(page)
+  local f = overlay(page, true)
   f.title:SetText("BUY")
   f.note:SetText("")
   for _, row in ipairs(f.rows) do row:Hide() end        -- this page lays itself out; the overlay's rows are not used
@@ -171,7 +171,15 @@ function ns.BuildBuy(page, overlay)
         local icon = ns.RowIcon and ns.RowIcon(e)
         if icon then row.icon:SetTexture(icon); row.icon:Show() else row.icon:Hide() end
         row.name:SetText(e.name)
-        row.price:SetText(e.market and ns.Coins(e.market) or "")
+        if ns.LiveKnown(e.id) then                 -- the game has just said what the lowest listing is
+          local low = ns.LivePrice(e.id)
+          local mark = ns.PriceMark(low, e.market)
+          row.price:SetText(low and ("live " .. ns.Coins(low)) or "none listed")
+          ns.Colour(row.price, mark == "cheap" and C.up or (mark == "dear" and C.down or C.brass))
+        else
+          row.price:SetText(e.market and ns.Coins(e.market) or "")
+          ns.Colour(row.price, C.dim)
+        end
         row:Show()
       else
         row:Hide()
@@ -179,7 +187,23 @@ function ns.BuildBuy(page, overlay)
     end
   end
   f.Search = search
-  f.box:SetScript("OnTextChanged", function() pcall(search) end)
+  -- when typing pauses, one request to the game prices every match on screen
+  local turn = 0
+  local function live()
+    turn = turn + 1
+    local mine = turn
+    local function ask()
+      if mine ~= turn then return end                     -- more was typed since
+      local ids = {}
+      for _, row in ipairs(f.found) do
+        if row.e and not ns.LiveKnown(row.e.id) then ids[#ids + 1] = row.e.id end
+      end
+      if #ids > 0 then ns.PriceMany(ids, function() pcall(search) end) end
+    end
+    if C_Timer and C_Timer.After then C_Timer.After(0.7, ask) else ask() end
+  end
+  f.Live = live
+  f.box:SetScript("OnTextChanged", function() pcall(search); pcall(live) end)
   f.box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   f.box:SetScript("OnEnterPressed", function(self)
     local rows = ns.BuySearch(self:GetText())
@@ -409,6 +433,6 @@ function ns.BuildBuy(page, overlay)
       card.ladder[1]:SetText("The game would not look this item up.")
     end
   end
-  f:SetScript("OnShow", function() pcall(search) end)
+  f:SetScript("OnShow", function() pcall(search); pcall(live) end)
   return f
 end

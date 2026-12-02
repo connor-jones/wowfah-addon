@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.18.0
+
+- Fixed: **prices for the wrong auction house**. The Sync list is for one house. If it was for another faction or
+  ruleset than the character you were on, every market price and verdict was wrong. The addon now checks, says so on
+  the wowfah tab, and works from live listings until the right list arrives. The website now sends the list for the
+  character you played last.
+- New: **live prices**. The Buy search prices the matches on screen with one request when you stop typing; the Sell
+  list has a Live prices button; lists price themselves when opened. A live price is marked "live".
+- Better: the auction length you choose stays chosen for every item. The quantity you type stays for the next post
+  of the same item.
+- Better: My auctions shows what has sold, first, with the gold waiting in your mail.
+- Better: shift-click a recipe in the Crafts tab to add its materials to your shopping list.
+- Fixed: overlapping text at the top of the Buy and Lists pages; the Delete list button; the long line on the Sell
+  page. The button above the auction house no longer shows a hover box.
+
 ## 0.17.0
 
 - New: a **Buy page** on the wowfah tab that does more than the game's own. Type a name and matches appear with

@@ -4,7 +4,7 @@
 
 local _, ns = ...
 
-local MAX_LISTS, MAX_LINES = 12, 60
+local MAX_LISTS, MAX_LINES = 6, 60
 local priced = {}           -- item id -> { low, qty, at } from the last pricing
 
 function ns.Lists()
@@ -166,13 +166,13 @@ function ns.BuildLists(page, overlay, ROWS)
   local C = ns.C
   local f = overlay(page)
   f.title:SetText("SHOPPING LISTS")
-  f.note:SetText("Price list asks the game once for every line. Buy next takes you through what is still needed.")
+  f.note:SetText("")
   -- the lists themselves, as buttons along the top
   f.tabs = {}
   for i = 1, MAX_LISTS do
-    local b = ns.Button(f, "", 96, function() ns.ListPick(i); pcall(f.paint) end)
+    local b = ns.Button(f, "", 114, function() ns.ListPick(i); f.sure = nil; pcall(f.paint); pcall(f.Open) end)
     b:SetHeight(18)
-    b:SetPoint("TOPLEFT", 200 + ((i - 1) % 5) * 100, -4 - math.floor((i - 1) / 5) * 20)
+    b:SetPoint("TOPLEFT", 8 + (i - 1) * 118, -25)          -- their own row, under the heading
     b:SetScript("OnEnter", function() end)
     b:SetScript("OnLeave", function() end)
     f.tabs[i] = b
@@ -251,13 +251,25 @@ function ns.BuildLists(page, overlay, ROWS)
   addButton:SetPoint("LEFT", f.count, "RIGHT", 6, 0)
   f.status:ClearAllPoints()
   f.status:SetPoint("LEFT", addButton, "RIGHT", 10, 0)
+  f.status:SetWidth(250)
+  f.status:SetWordWrap(false)
+  -- opening the page, or a list, prices it once if it has not been priced in the last few minutes
+  function f.Open()
+    local lists, at = ns.Lists()
+    local stale = false
+    for _, e in ipairs(lists[at].items) do if not ns.LiveKnown(e.id) then stale = true end end
+    if stale then
+      ns.ListPrice(function(ok) if ok then f.status:SetText("Priced just now.") end; pcall(f.paint) end)
+    end
+  end
   local newList = ns.Button(f, "New list", 70, function()
     local made, why = ns.ListNew(f.name:GetText())
     f.status:SetText(made and ("Made the list " .. made.name .. ". Type a name first to call it something else.") or why)
     if made then f.name:SetText("") end
     pcall(f.paint)
   end)
-  newList:SetPoint("TOPRIGHT", -8, -4)
+  newList:SetHeight(18)
+  newList:SetPoint("TOPRIGHT", -96, -4)
   local drop = ns.Button(f, "Delete list", 80, function()
     local lists, at = ns.Lists()
     if #lists[at].items > 0 and f.sure ~= at then f.sure = at; f.status:SetText("Press Delete list again to delete " .. lists[at].name .. " and its lines."); return end
@@ -266,7 +278,8 @@ function ns.BuildLists(page, overlay, ROWS)
     f.status:SetText("")
     pcall(f.paint)
   end)
-  drop:SetPoint("TOPRIGHT", -8, -24)
+  drop:SetHeight(18)
+  drop:SetPoint("TOPRIGHT", -8, -4)
   f.next = ns.Button(f, "Buy next", 100, function()
     local r = ns.ListNext()
     if not r then f.status:SetText("Nothing left to buy on this list."); return end

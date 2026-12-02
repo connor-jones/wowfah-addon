@@ -53,6 +53,13 @@ VIEWS = {
         if plan.vendor > 0 then out[#out + 1] = { head = true, act = "Vendor", name = "Better sold to a vendor", total = plan.vendor } end
         for _, r in ipairs(plan.rows) do out[#out + 1] = r end
       end
+      local _, priced = ns.PostRows()
+      if not priced then        -- no usable market prices: say so, and list only the junk, which a vendor is right for either way
+        out[#out + 1] = { head = true, section = true, name = string.upper(ns.NoPricesWhy()) }
+        local plan = ns.BagPlan(ns.BagItems(true))
+        for _, r in ipairs(plan.rows) do if r.junk then out[#out + 1] = r end end
+        return out
+      end
       section("IN YOUR BAGS", ns.BagPlan(ns.BagItems(true)))
       local bank, mine, shared = {}, nil, nil
       if ns.BankItems then bank, mine, shared = ns.BankItems() end

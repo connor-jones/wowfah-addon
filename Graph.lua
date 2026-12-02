@@ -51,7 +51,10 @@ function ns.Graph(parent, w, h)
   f.label:SetPoint("TOPRIGHT", -4, -3)
   f.none = ns.Text(f, "small", C.dim)
   f.none:SetPoint("CENTER")
-  f.none:SetText("No price history for this item yet. It builds each time you look at it.")
+  f.none:SetWidth(w - 20)
+  f.none:SetWordWrap(true)
+  f.none:SetJustifyH("CENTER")
+  f.none:SetText("No price history yet. It builds each time you look at this item.")
 
   local function line(i)
     local l = f.lines[i]

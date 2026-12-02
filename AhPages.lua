@@ -17,10 +17,11 @@ ns._checked = function() return checked end
 function ns.MyAuctionRows()
   local out = {}
   for auctionID, a in pairs(ns.ownedNow or {}) do
-    if not a.sold then
+    do
       local c = checked[a.id]
       local r = { auctionID = auctionID, id = a.id, name = a.name, qty = a.qty, each = a.each, left = a.left, key = a.key }
-      if c then
+      if a.sold then r.state = "sold"
+      elseif c then
         r.other = c.other
         if not c.other then r.state = "alone"
         elseif c.other < a.each then r.state, r.relist = "beaten", math.max(1, c.other - 1)
@@ -29,7 +30,15 @@ function ns.MyAuctionRows()
       out[#out + 1] = r
     end
   end
-  local rank = { beaten = 1, cheapest = 3, alone = 3 }
+  -- and what the ledger recorded as sold in the last two days, already collected from the mail
+  local since = time() - 2 * 86400
+  for _, e in ipairs(ns.Recent and ns.Recent(60) or {}) do
+    if e.kind == "sale" and e.ts >= since then
+      out[#out + 1] = { auctionID = -(#out + 1), id = e.id, name = e.name, qty = e.qty, each = e.qty > 0 and e.gross / e.qty or e.gross,
+        state = "collected", gross = e.gross, cut = e.cut or 0, at = e.ts }
+    end
+  end
+  local rank = { sold = 0, beaten = 1, cheapest = 3, alone = 3, collected = 4 }
   table.sort(out, function(a, b)
     local x, y = rank[a.state] or 2, rank[b.state] or 2
     if x ~= y then return x < y end
@@ -81,13 +90,13 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- the pages themselves
 -- ---------------------------------------------------------------------------------------------
-local function overlay(page)
+local function overlay(page, plain)
   local C = ns.C
   local f = CreateFrame("Frame", nil, page)
   f:SetPoint("TOPLEFT", 1, -1)
   f:SetPoint("BOTTOMRIGHT", -1, 1)
   if f.SetFrameLevel and page.GetFrameLevel then f:SetFrameLevel((page:GetFrameLevel() or 1) + 5) end
-  ns.Flat(f, C.bg, C.bg)
+  ns.Flat(f, { C.bg[1], C.bg[2], C.bg[3], 1 }, { C.bg[1], C.bg[2], C.bg[3], 1 })
   f:EnableMouse(true)
   f:Hide()
   f.title = ns.Text(f, "label")
@@ -96,7 +105,7 @@ local function overlay(page)
   f.note:SetPoint("TOPLEFT", 10, -26)
   f.status = ns.Text(f, "small", C.brass)
   f.status:SetPoint("BOTTOMLEFT", 10, 9)
-  ns.Rule(f, -46)
+  if not plain then ns.Rule(f, -46) end
   f.rows, f.offset = {}, 0
   for i = 1, ROWS do
     local y = -52 - (i - 1) * 24
@@ -155,23 +164,27 @@ local function buildMine(page)
         if icon then row.icon:SetTexture(icon); row.icon:Show() else row.icon:Hide() end
         row.name:SetText(r.name .. (r.qty > 1 and (" x" .. r.qty) or ""))
         local state = ""
-        if r.state == "beaten" then state = "beaten: lowest is " .. ns.Coins(r.other) .. ", relist at " .. ns.Coins(r.relist)
+        if r.state == "collected" then state = "sold " .. ns.Ago(r.at) .. ", " .. ns.Coins(r.gross - r.cut) .. " collected"
+        elseif r.state == "sold" then state = "sold: " .. ns.Coins(r.each * r.qty * ns.Keep()) .. " is in your mail"
+        elseif r.state == "beaten" then state = "beaten: lowest is " .. ns.Coins(r.other) .. ", relist at " .. ns.Coins(r.relist)
         elseif r.state == "cheapest" then state = "still the cheapest"
         elseif r.state == "alone" then state = "only yours are listed" end
-        row.mid:SetText(left(r.left) .. (state ~= "" and ("   " .. state) or ""))
-        ns.Colour(row.mid, r.state == "beaten" and C.down or (r.state and C.up or C.dim))
+        local done = r.state == "sold" or r.state == "collected"
+        row.mid:SetText((done and "" or left(r.left)) .. (state ~= "" and ("   " .. state) or ""))
+        ns.Colour(row.mid, r.state == "beaten" and C.down or (r.state == "sold" and C.brass or (r.state == "collected" and C.dim or (r.state and C.up or C.dim))))
         row.right:SetText(ns.Coins(r.each) .. " each")
         row.act.label:SetText("Cancel")
         row.act:SetScript("OnClick", function()               -- one press cancels this one auction
           local ok, result, why = pcall(ns.CancelNow, r.auctionID, true)
           f.status:SetText(ok and result == "cancelled" and ("Cancelled " .. r.name .. ". It comes back by mail.") or tostring(why or result))
         end)
-        row.act:Show(); row:Show()
+        if done then row.act:Hide() else row.act:Show() end
+        row:Show()
       else
         row:Hide()
       end
     end
-    if #rows == 0 then f.status:SetText("You have no auctions up.") end
+    if #rows == 0 then f.status:SetText("You have no auctions up and nothing sold in the last two days.") end
   end
   f.check = ns.Button(f, "Check prices", 120, function()
     local n = ns.CheckAuctions(function() pcall(f.paint) end)
@@ -190,11 +203,17 @@ function ns.BuildPages(page)
   local function show(name)
     page.current = name
     for key, f in pairs(page.pages) do
-      if key == name then f:Show(); pcall(f.paint); if f.Search then pcall(f.Search) end else f:Hide() end
+      if key == name then f:Show(); pcall(f.paint); if f.Search then pcall(f.Search) end; if f.Open then pcall(f.Open) end else f:Hide() end
     end
     for _, b in ipairs(page.navs) do
       ns.SetBorder(b, b.page == name and C.brass or C.line)
       ns.Colour(b.label, b.page == name and C.brass or C.text)
+    end
+    if type(page.sell) == "table" and page.sell.item then
+      if name == "Sell" then page.sell:Show() else page.sell:Hide() end
+    end
+    if name == "My auctions" and C_AuctionHouse and C_AuctionHouse.QueryOwnedAuctions then
+      ns.Try(C_AuctionHouse.QueryOwnedAuctions, {})          -- ask afresh: what has sold shows as sold until it is collected
     end
   end
   -- open an item on the Buy page from anywhere (a list line, Buy next)

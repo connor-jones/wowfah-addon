@@ -49,6 +49,19 @@ function ns.TrimMemory()
   ns.db.seenCount = math.min(#list, keep)
 end
 
+-- ---- live prices: the lowest listing the game itself reported, kept for ten minutes ----
+local live = {}
+function ns.NoteLive(id, low, qty)
+  if id then live[id] = { low = low, qty = qty or 0, at = time() } end
+end
+-- -> lowest listing (nil when none is listed), how many are listed, how old in seconds; or nothing if not known lately
+function ns.LivePrice(id)
+  local v = live[id]
+  if not v or time() - v.at > 600 then return nil, nil, nil end
+  return v.low, v.qty, time() - v.at
+end
+function ns.LiveKnown(id) local v = live[id]; return v ~= nil and time() - v.at <= 600 end
+
 -- ---- the price ladder ----
 -- rows: { { price = each, qty, mine = true if all of it is yours } } in any order.
 -- -> { steps = { { price, qty, mine } } cheapest first, total, lowest (the cheapest listing of all), outlier (a lone
@@ -187,6 +200,7 @@ end
 local function arrived()
   local ladder = ns.Ladder(want.commodity and readCommodity(want.id) or readItems(want.key))
   if ladder.base then ns.Remember(want.id, ladder.base.price) end
+  ns.NoteLive(want.id, ladder.other and ladder.other.price or nil, ladder.total)
   want.ladder = ladder
   if want.done then pcall(want.done, ladder, want) end
 end
@@ -221,6 +235,7 @@ local function finish(ladder, commodity)
   b.commodity = commodity
   note((ladder and ("answer " .. b.id .. " steps " .. #ladder.steps) or ("no answer " .. b.id)))
   if ladder and ladder.base then ns.Remember(b.id, ladder.base.price) end
+  if ladder then ns.NoteLive(b.id, ladder.other and ladder.other.price or nil, ladder.total) end
   pcall(b.done, ladder, b)
   if C_Timer and C_Timer.After then C_Timer.After(PAUSE, pump) else pump() end
 end
@@ -292,7 +307,11 @@ local function listAnswer()
   end
   asking = nil
   note("list answered " .. n)
-  for id, v in pairs(out) do ns.Remember(id, v.low) end
+  for id in pairs(a.want) do
+    local v = out[id]
+    ns.NoteLive(id, v and v.low or nil, v and v.qty or 0)
+    if v then ns.Remember(id, v.low) end
+  end
   pcall(a.done, out)
 end
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() pcall(listAnswer) end)

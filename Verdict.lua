@@ -93,6 +93,7 @@ function ns.BagPlan(items)
     if vendor then
       plan.junk = plan.junk + vendor * qty
       row(id, qty, "Vendor", vendor)
+      plan.rows[#plan.rows].junk = true
     end
   end
   for id, qty in pairs(free) do
