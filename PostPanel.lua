@@ -83,7 +83,7 @@ local function refresh()
   panel.rowsData = rows
   local top = math.max(0, math.min(tonumber(panel.offset) or 0, #rows - ROWS))
   panel.offset = top
-  if priced then panel.total:SetText(#rows > 0 and ("All of it leaves you " .. ns.Coins(plan.auction)) or "")
+  if priced then panel.total:SetText(#rows > 0 and ("All of it leaves you " .. ns.Coins(plan.auction) .. (panel.liveAt and time() - panel.liveAt <= 600 and (". Live prices read " .. ns.AgoShort(panel.liveAt)) or "")) or "")
   else panel.total:SetText(ns.NoPricesWhy()) end
   if panel.bank then panel.bank:SetText(ns.BankLine and ns.BankLine() or "") end
   local sellBox = type(panel.sell) == "table" and panel.sell or nil
@@ -198,6 +198,7 @@ local function build(parent, page)
       if #ids == 0 then return end
       f.total:SetText("Asking the game")
       if not ns.PriceMany(ids, function(found)
+        if found then f.liveAt = time() end
         pcall(ns.RefreshPostPanel)
         if not found then f.total:SetText("The game did not answer. Try again in a moment.") end
       end) then f.total:SetText("The game would not price the list.") end

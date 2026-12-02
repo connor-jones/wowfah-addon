@@ -130,6 +130,14 @@ function ns.Ago(ts)
   return math.floor(s / 86400) .. " days ago"
 end
 
+-- the same to the second, for prices read a moment ago
+function ns.AgoShort(ts)
+  local s = math.max(0, time() - (ts or 0))
+  if s < 2 then return "just now" end
+  if s < 90 then return s .. "s ago" end
+  return ns.Ago(ts)
+end
+
 -- ---- bought and not sold again: { id, name, qty, cost (what the unsold part cost), each } best first ----
 function ns.Holding(char)
   if char == nil and ns.onlyThisCharacter then char = ns.charKey end

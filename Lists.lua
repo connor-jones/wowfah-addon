@@ -159,6 +159,14 @@ function ns.ListNext()
   return nil
 end
 
+-- may the list in view be priced again by itself? Every half minute, and not while a line is being typed or the
+-- game is in the middle of another look-up
+function ns.ListMayPrice(age, typing)
+  if typing or (age or 0) < 30 then return false end
+  local queued, busy = ns._looks()
+  return queued == 0 and not busy
+end
+
 -- ---- the page ----
 local MARK = { cheap = "cheap", usual = "usual price", dear = "dear" }
 
@@ -222,7 +230,8 @@ function ns.BuildLists(page, overlay, ROWS)
     end
     if #rows == 0 then f.total:SetText("This list is empty. Add things by name, or shift-click an item into the box.")
     elseif known == 0 then f.total:SetText("Press Price list to see what it costs today.")
-    else f.total:SetText("What you still need costs " .. ns.Coins(total) .. " at the lowest listings" .. (short > 0 and (". " .. short .. " line" .. (short == 1 and " is" or "s are") .. " short of stock") or "")) end
+    else f.total:SetText("What you still need costs " .. ns.Coins(total) .. " at the lowest listings" .. (short > 0 and (". " .. short .. " line" .. (short == 1 and " is" or "s are") .. " short of stock") or "")
+      .. (f.pricedAt and (". Priced " .. ns.AgoShort(f.pricedAt)) or "")) end
   end
   f.total = ns.Text(f, "small")
   f.total:SetPoint("BOTTOMLEFT", 10, 28)
@@ -259,9 +268,20 @@ function ns.BuildLists(page, overlay, ROWS)
     local stale = false
     for _, e in ipairs(lists[at].items) do if not ns.LiveKnown(e.id) then stale = true end end
     if stale then
-      ns.ListPrice(function(ok) if ok then f.status:SetText("Priced just now.") end; pcall(f.paint) end)
+      ns.ListPrice(function(ok) if ok then f.pricedAt = time(); f.status:SetText("") end; pcall(f.paint) end)
     end
   end
+  -- while the page is on screen the list in view is priced again twice a minute: one request, and never while typing
+  local clock, since, age = CreateFrame("Frame", nil, f), 0, 0
+  clock:SetScript("OnUpdate", function(_, elapsed)
+    since = since + (tonumber(elapsed) or 0)
+    if since < 1 then return end
+    age, since = age + since, 0
+    if f.pricedAt then pcall(f.paint) end
+    if not ns.ListMayPrice(age, (f.name.HasFocus and f.name:HasFocus() == true) or (f.count.HasFocus and f.count:HasFocus() == true)) then return end
+    age = 0
+    ns.ListPrice(function(ok) if ok then f.pricedAt = time() end; pcall(f.paint) end)
+  end)
   local newList = ns.Button(f, "New list", 70, function()
     local made, why = ns.ListNew(f.name:GetText())
     f.status:SetText(made and ("Made the list " .. made.name .. ". Type a name first to call it something else.") or why)
@@ -289,7 +309,8 @@ function ns.BuildLists(page, overlay, ROWS)
   f.price = ns.Button(f, "Price list", 100, function()
     f.status:SetText("Asking the game")
     local sent = ns.ListPrice(function(ok)
-      f.status:SetText(ok and "Priced just now." or "The game did not answer. Try again in a moment.")
+      if ok then f.pricedAt = time() end
+      f.status:SetText(ok and "" or "The game did not answer. Try again in a moment.")
       pcall(f.paint)
     end)
     if not sent then f.status:SetText("Nothing to price.") end

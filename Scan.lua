@@ -238,17 +238,50 @@ local function ready()
 end
 ns._ready = ready
 
+-- Which items are stackable goods, learnt from the first answer: a later look can then ask the game to refresh what
+-- it already has (the call its own screen uses) in place of a whole new search.
+local kinds, refreshDead = {}, false
+ns._kinds = function() return kinds, refreshDead end
+
 local pump
 local function finish(ladder, commodity)
   local b = busy
   if not b then return end
   busy = nil
   b.commodity = commodity
+  if ladder and commodity ~= nil then kinds[b.id] = commodity and true or false end
   note((ladder and ("answer " .. b.id .. " steps " .. #ladder.steps) or ("no answer " .. b.id)))
   if ladder and ladder.base then ns.Remember(b.id, ladder.base.price) end
   if ladder then ns.NoteLive(b.id, ladder.other and ladder.other.price or nil, ladder.total) end
   pcall(b.done, ladder, b)
   if C_Timer and C_Timer.After then C_Timer.After(PAUSE, pump) else pump() end
+end
+
+local function search(b)
+  local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
+  ns.Try(C_AuctionHouse.SendSearchQuery, b.key, { { sortOrder = order, reverseSort = false } }, false)
+  note("sent " .. b.id)
+  if C_Timer and C_Timer.After then C_Timer.After(PATIENCE, function() if busy == b then finish(nil) end end) end
+end
+
+-- a refresh of an item already looked up; if the game says nothing in two seconds, the ordinary search is sent and
+-- refreshes are not tried again this sitting
+local function refresh(b)
+  local kind = kinds[b.id]
+  local fn = kind and C_AuctionHouse.RefreshCommoditySearchResults or (kind == false and C_AuctionHouse.RefreshItemSearchResults) or nil
+  if refreshDead or kind == nil or not fn or not (C_Timer and C_Timer.After) then return false end
+  ns.Try(fn, kind and b.id or b.key)
+  note("refresh " .. b.id)
+  local tries = 0
+  local function fallBack()
+    if busy ~= b then return end
+    if not ready() and tries < 6 then tries = tries + 1; C_Timer.After(0.5, fallBack); return end
+    refreshDead = true
+    note("refresh unanswered " .. b.id)
+    search(b)
+  end
+  C_Timer.After(2, fallBack)
+  return true
 end
 
 pump = function()
@@ -259,19 +292,17 @@ pump = function()
   end
   local b = table.remove(line, 1)
   busy = b
-  local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
-  ns.Try(C_AuctionHouse.SendSearchQuery, b.key, { { sortOrder = order, reverseSort = false } }, false)
-  note("sent " .. b.id)
-  if C_Timer and C_Timer.After then C_Timer.After(PATIENCE, function() if busy == b then finish(nil) end end) end
+  if not (b.fresh and refresh(b)) then search(b) end
 end
 ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pump() end)
 
--- done(ladder or nil, { id, key }) once the game answers or gives up
-function ns.LookKey(id, key, done)
+-- done(ladder or nil, { id, key }) once the game answers or gives up. fresh: the item is on screen already and only
+-- wants its listings brought up to date.
+function ns.LookKey(id, key, done, fresh)
   if not (C_AuctionHouse and C_AuctionHouse.SendSearchQuery and id and done) then return false end
   key = key or (C_AuctionHouse.MakeItemKey and ns.Try(C_AuctionHouse.MakeItemKey, id))
   if type(key) ~= "table" then return false end
-  line[#line + 1] = { id = id, key = key, done = done }
+  line[#line + 1] = { id = id, key = key, done = done, fresh = fresh and true or nil }
   pump()
   return true
 end

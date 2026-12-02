@@ -128,6 +128,8 @@ local function remember(id)
   ns.db.lookups = list
 end
 
+function ns.LookupSelected() return selected end
+
 function ns.LookupSelect(id)
   selected = tonumber(id)
   if selected then remember(selected) end

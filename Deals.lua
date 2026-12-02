@@ -19,6 +19,13 @@ function ns.ScanWait()
   return math.max(0, GAP - (time() - at))
 end
 
+-- a read is trusted for ten minutes: after that the cheap ones have usually been bought
+local FRESH = 10 * 60
+function ns.ScanStale(at)
+  at = at or (last and last.at)
+  return at ~= nil and time() - at > FRESH
+end
+
 -- fold one auction into the per-item summary: price each, how many
 function ns.ScanAdd(items, id, count, buyout)
   if not (id and id > 0 and buyout and buyout > 0 and count and count > 0) then return end
@@ -102,6 +109,7 @@ function ns.BuildDeals(page, overlay, ROWS)
   f.note:SetText("Listed at least a fifth under the market price, on things that sell every day. Profit is each, after the cut, resold at market.")
   function f.paint()
     local rows = last and ns.ScanDeals(last.items) or {}
+    local stale = ns.ScanStale()
     f.offset = math.max(0, math.min(tonumber(f.offset) or 0, #rows - ROWS))
     for i = 1, ROWS do
       local row, r = f.rows[i], rows[f.offset + i]
@@ -111,8 +119,9 @@ function ns.BuildDeals(page, overlay, ROWS)
         row.name:SetText(r.name .. "  x" .. r.qty)
         row.mid:SetText(string.format("%s each, market %s (%d%% under), %s", ns.Coins(r.low), ns.Coins(r.market), r.off, ns.Pace(r.sold) or ""))
         ns.Colour(row.mid, C.dim)
+        ns.Colour(row.name, stale and C.dim or C.text)
         row.right:SetText("+" .. ns.Coins(r.profit))
-        ns.Colour(row.right, C.up)
+        ns.Colour(row.right, stale and C.dim or C.up)
         row.act.label:SetText("Look")
         local open = function() if page.ShowBuy then page.ShowBuy(r.id, r.name, r.qty, false) end end
         row.act:SetScript("OnClick", open)
@@ -129,7 +138,13 @@ function ns.BuildDeals(page, overlay, ROWS)
       if ns.HouseMismatch() then f.status:SetText(ns.NoPricesWhy() .. " Deals need this house's market prices.")
       elseif not scan then f.status:SetText("Press Scan to read every auction on this house. It takes a few seconds.") end
     elseif not scan then
-      f.status:SetText(string.format("%d deals in %s auctions, read %s.", #rows, tostring(last.auctions), ns.Ago(last.at)))
+      f.status:SetText(string.format("%d deals in %s auctions, read %s.", #rows, tostring(last.auctions), ns.Ago(last.at))
+        .. (stale and " Prices have moved since: scan again before you buy." or ""))
+    end
+    if last and not scan then
+      f.title:SetText("DEALS, SCANNED " .. string.upper(ns.Ago(last.at)))
+    else
+      f.title:SetText("DEALS RIGHT NOW")
     end
   end
   f.scan = ns.Button(f, "Scan the auction house", 170, function()
@@ -143,5 +158,13 @@ function ns.BuildDeals(page, overlay, ROWS)
   end, true)
   f.scan:SetPoint("BOTTOMRIGHT", -8, 6)
   f.Open = function() pcall(f.paint) end
+  -- the wait on the button and the age of the read tick over while the page is on screen
+  local clock, since = CreateFrame("Frame", nil, f), 0
+  clock:SetScript("OnUpdate", function(_, elapsed)
+    since = since + (tonumber(elapsed) or 0)
+    if since < 15 then return end
+    since = 0
+    if not scan then pcall(f.paint) end
+  end)
   return f
 end

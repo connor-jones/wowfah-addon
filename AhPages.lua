@@ -154,6 +154,7 @@ local function buildMine(page)
   local f = overlay(page)
   f.title:SetText("YOUR AUCTIONS")
   f.note:SetText("Check prices looks each of your items up once and marks the ones that are no longer the cheapest.")
+  local gone = {}                        -- auctions cancelled a moment ago, until the game's own list drops them
   function f.paint()
     local rows = ns.MyAuctionRows()
     f.offset = math.max(0, math.min(f.offset, #rows - ROWS))
@@ -169,7 +170,8 @@ local function buildMine(page)
         elseif r.state == "beaten" then state = "beaten: lowest is " .. ns.Coins(r.other) .. ", relist at " .. ns.Coins(r.relist)
         elseif r.state == "cheapest" then state = "still the cheapest"
         elseif r.state == "alone" then state = "only yours are listed" end
-        local done = r.state == "sold" or r.state == "collected"
+        if r.auctionID and gone[r.auctionID] then state = "cancelled: it comes back by mail" end
+        local done = r.state == "sold" or r.state == "collected" or (r.auctionID and gone[r.auctionID]) and true or false
         row.mid:SetText((done and "" or left(r.left)) .. (state ~= "" and ("   " .. state) or ""))
         ns.Colour(row.mid, r.state == "beaten" and C.down or (r.state == "sold" and C.brass or (r.state == "collected" and C.dim or (r.state and C.up or C.dim))))
         row.right:SetText(ns.Coins(r.each) .. " each")
@@ -177,6 +179,7 @@ local function buildMine(page)
         row.act:SetScript("OnClick", function()               -- one press cancels this one auction
           local ok, result, why = pcall(ns.CancelNow, r.auctionID, true)
           f.status:SetText(ok and result == "cancelled" and ("Cancelled " .. r.name .. ". It comes back by mail.") or tostring(why or result))
+          if ok and result == "cancelled" then gone[r.auctionID] = true; pcall(f.paint) end
         end)
         if done then row.act:Hide() else row.act:Show() end
         row:Show()

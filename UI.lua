@@ -187,6 +187,16 @@ function ns.RefreshUI()
   if window.search then
     for _, box in ipairs(window.search) do if view.search then box:Show() else box:Hide() end end
   end
+  if window.graph then                 -- the picked item's price history, beside the window so it covers nothing
+    local id = view.search and ns.LookupSelected and ns.LookupSelected() or nil
+    if id and ns.GraphSeries then
+      local values, label = ns.GraphSeries(id)
+      window.graph:Set(values, label, (ns.SitePrice(id)))
+      window.graph:Show()
+    else
+      window.graph:Hide()
+    end
+  end
   if ns.db then ns.db.tab = view.tab end
   for i, b in ipairs(window.tabs) do
     local on = i == window.tab
@@ -423,6 +433,11 @@ local function build()
   each = box(90, 430, "What you would pay for one, to see the profit: 12g 50s, or 12.5 for gold.", sum)
   many = box(50, 560, "How many you would buy.", sum)
   f.search = { find, each, many }
+  if ns.Graph then
+    f.graph = ns.Graph(f, 250, 110)
+    f.graph:SetPoint("TOPLEFT", f, "TOPRIGHT", 6, -96)
+    f.graph:Hide()
+  end
   f.find = find
   -- an item shift-clicked while the box has the cursor goes into the box
   local function drop(link)

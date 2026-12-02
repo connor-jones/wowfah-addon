@@ -1,5 +1,24 @@
 # Changelog
 
+## 1.0.0
+
+The first full version. The wowfah tab at the auction house now does the whole job: Sell, Buy, Lists, My auctions and
+Deals, with live prices throughout.
+
+- New: **listings that keep themselves current**. An item open on the Buy page is read again every ten seconds, with
+  a Refresh button and a line saying how long ago it was checked. If the lowest price moved, it says so. The matches
+  in the search column are priced again twice a minute. Reading pauses while you type a number or have a purchase in
+  hand, so a quote never changes under the Confirm press.
+- New: **all up to a price** on the Buy page. Type a price in gold, silver and copper and the quantity fills with
+  everything listed at or under it.
+- New: the price history graph beside the ledger window when you look an item up on the Prices tab.
+- Better: an open shopping list prices itself again twice a minute and says when it was priced.
+- Better: deals from a scan over ten minutes old are greyed, with a note to scan again before buying.
+- Better: a cancelled auction is marked at once on My auctions.
+- Better: after buying, the item stays open with your place kept and its listings read again.
+- Fixed: a purchase the game never answered could leave the Buy page waiting for good. It is dropped after eight
+  seconds and says so.
+
 ## 0.19.0
 
 - New: a **Deals page** on the wowfah tab. Scan the auction house reads every auction on your house (the game allows

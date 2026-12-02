@@ -1530,5 +1530,75 @@ do
   LibStub = nil
 end
 
+-- ---- 1.0.0: listings that keep themselves current ----
+do
+  check("ago, to the second", ns.AgoShort(time() - 6) .. ", " .. ns.AgoShort(time()) .. ", " .. ns.AgoShort(time() - 300), "6s ago, just now, 5 min ago")
+  local t = time()
+  check("refresh: due ten seconds after the last read", ns.BuyMayRefresh({ id = 4306, at = t - 10 }), true)
+  check("refresh: not before", ns.BuyMayRefresh({ id = 4306, at = t - 9 }), false)
+  check("refresh: never while a purchase is in hand", ns.BuyMayRefresh({ id = 4306, at = t - 60, deal = true }), false)
+  check("refresh: never while a number is being typed", ns.BuyMayRefresh({ id = 4306, at = t - 60, typing = true }), false)
+  check("refresh: waits for other look-ups", ns.BuyMayRefresh({ id = 4306, at = t - 60, queued = 2 }) or ns.BuyMayRefresh({ id = 4306, at = t - 60, busy = {} }), false)
+  check("refresh: nothing before the first answer", ns.BuyMayRefresh({ id = 4306 }), false)
+  check("refresh: nothing with no item open", ns.BuyMayRefresh({ at = t - 60 }), false)
+  check("price moved: fell", ns.PriceMoved(480, 420), "Lowest fell from 4s 80c to 4s 20c")
+  check("price moved: rose", ns.PriceMoved(420, 480), "Lowest rose from 4s 20c to 4s 80c")
+  check("price moved: unchanged says nothing", ns.PriceMoved(420, 420), nil)
+  check("price moved: the last one went", ns.PriceMoved(420, nil), "The last listing has gone")
+  check("price moved: listed again", ns.PriceMoved(nil, 420), "Listed again, lowest 4s 20c")
+  check("deals: a read is trusted for ten minutes", tostring(ns.ScanStale(t - 599)) .. " " .. tostring(ns.ScanStale(t - 601)), "false true")
+
+  -- a purchase the game never answers is dropped after eight seconds; a quote waiting for Confirm is not
+  local said
+  C_AuctionHouse.StartCommoditiesPurchase = function() end
+  ns.BuyStart(4306, 5, true, function(what, why) said = what .. ": " .. tostring(why) end)
+  check("buy: an unanswered request is not dropped at once", ns.BuyStale(), false)
+  now = now + 9
+  check("buy: after eight seconds it is, and says so", tostring(ns.BuyStale()) .. " " .. tostring(said), "true failed: The game did not give a price. Try again.")
+  check("buy: nothing is left in hand", ns._deal(), nil)
+  ns.BuyStart(4306, 5, true, function() end)
+  fire("COMMODITY_PRICE_UPDATED", 420, 2100)
+  now = now + 60
+  check("buy: a quote waits for your press however long", tostring(ns.BuyStale()) .. " " .. ns._deal().state, "false quoted")
+  ns.BuyCancel()
+
+  -- the look-up line: a refresh of an item already read uses the game's refresh call, and falls back to a search
+  local asked, refreshed, timers, answers = {}, {}, {}, 0
+  C_Timer = C_Timer or {}
+  local realAfter = C_Timer.After
+  C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+  C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
+  C_AuctionHouse.SendSearchQuery = function(key) asked[#asked + 1] = key.itemID end
+  C_AuctionHouse.RefreshCommoditySearchResults = function(id) refreshed[#refreshed + 1] = id end
+  C_AuctionHouse.RefreshItemSearchResults = function(key) refreshed[#refreshed + 1] = "item " .. key.itemID end
+  C_AuctionHouse.GetNumCommoditySearchResults = function() return 1 end
+  C_AuctionHouse.GetCommoditySearchResultInfo = function() return { unitPrice = 480, quantity = 5, numOwnerItems = 0 } end
+  ns.ClearLooks()
+  local function got() answers = answers + 1 end
+  ns.LookKey(2592, { itemID = 2592 }, got, true)
+  check("fresh look: an item never read before is searched for", #asked .. " " .. #refreshed, "1 0")
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+  ns.LookKey(2592, { itemID = 2592 }, got, true)
+  check("fresh look: after that the game is asked to refresh, not to search again", #asked .. " " .. refreshed[1], "1 2592")
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+  check("fresh look: both were answered", answers, 2)
+  check("list: no pricing by itself before half a minute, or while typing", tostring(ns.ListMayPrice(29, false)) .. " " .. tostring(ns.ListMayPrice(60, true)) .. " " .. tostring(ns.ListMayPrice(30, false)), "false false true")
+  ns.LookKey(2592, { itemID = 2592 }, got, true)
+  check("list: no pricing while a look-up is out", ns.ListMayPrice(60, false), false)
+  check("fresh look: a third goes as a refresh", #refreshed, 2)
+  timers[#timers]()                                          -- two seconds pass with no word from the game
+  check("fresh look: an unanswered refresh becomes a search", #asked, 2)
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+  check("fresh look: and is answered", answers, 3)
+  ns.LookKey(2592, { itemID = 2592 }, got, true)
+  check("fresh look: refreshes are not tried again this sitting", #asked .. " " .. #refreshed, "3 2")
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+  ns.LookKey(2592, { itemID = 2592 }, got)
+  check("an ordinary look is always a search", #asked, 4)
+  fire("COMMODITY_SEARCH_RESULTS_UPDATED", 2592)
+  ns.ClearLooks()
+  C_Timer.After = realAfter
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

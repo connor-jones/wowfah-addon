@@ -20,7 +20,26 @@ for your own auction house about every half hour. Type `/reload` to load the new
   and gets one line with the price.
 
 Without the app, tooltips still show your own sale and purchase prices and the lowest price you last browsed.
-The addon only shows prices. It never sets a price, posts, buys or cancels anything.
+
+## The wowfah tab at the auction house
+
+A tab at the bottom of the auction house window, beside the game's own, with five pages:
+
+- **Sell:** your bags, best sellers first. Pick an item and the price to beat, the quantity and the length are filled
+  in from the live listings, with what you keep after the cut and the deposit. One press posts it.
+- **Buy:** type a name and the matches show their lowest live price. An open item says whether today is cheap or
+  dear against the market price, what any quantity would cost, and has quick picks (all under market, the cheapest
+  price only, everything up to a price you type). Its listings are read again every ten seconds, and there is a
+  Refresh button.
+- **Lists:** up to six shopping lists, priced with one request and again twice a minute while open. It counts what
+  you already hold in your bags and bank, and Buy next walks the list.
+- **My auctions:** what has sold, what has been undercut and the price to relist at. One press cancels one auction.
+- **Deals:** Scan the auction house reads every auction on your house (the game allows it every 15 minutes) and
+  lists what is on sale at least a fifth under the market price on things that sell every day.
+
+Nothing is posted, bought or cancelled unless you press the button for it: one press, one action. Reading prices is
+the only thing the addon does by itself. Scans and bank contents stay on your computer, and sellers' names are never
+kept.
 
 ## Gold in and out
 
@@ -32,9 +51,8 @@ tab with the same figures. It needs nothing else installed.
 ## What to do with an item
 
 With the Sync app's prices, tooltips say whether an item is better auctioned or sold to a vendor and what each leaves
-you. The ledger window sorts your bags the same way, a list beside the auction house shows what is worth posting (one
-click puts an item in the game's sell box; nothing is ever posted for you), and an Unsold tab says what to do with what
-came back.
+you. The ledger window sorts your bags the same way, the Sell page of the wowfah tab lists what is worth posting, and
+an Unsold tab says what to do with what came back.
 
 ## What it records
 

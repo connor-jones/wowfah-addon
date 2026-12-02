@@ -29,6 +29,24 @@ function ns.BuyCost(ladder, qty)
   return total, got, top
 end
 
+-- ---- keeping the open item's listings current ----
+-- Should the item on screen be read again now? Never while a purchase is in hand (a quote must not change under the
+-- Confirm press), while a number is being typed, or while another look-up is waiting its turn.
+-- s: { id, at = when it was last read, deal, typing, queued, busy, every = seconds between reads }
+function ns.BuyMayRefresh(s)
+  if not (s and s.id and s.at) then return false end
+  if s.deal or s.typing or s.busy or (s.queued or 0) > 0 then return false end
+  return time() - s.at >= (s.every or 10)
+end
+
+-- what to say when the lowest price is not what it was a moment ago
+function ns.PriceMoved(was, now)
+  if was == now then return nil end
+  if was and now then return string.format("Lowest %s from %s to %s", now < was and "fell" or "rose", ns.Coins(was), ns.Coins(now)) end
+  if now then return "Listed again, lowest " .. ns.Coins(now) end
+  return "The last listing has gone"
+end
+
 -- ---- the purchase itself ----
 local deal             -- the purchase in hand: { id, qty, unit, total, state = "asking" | "quoted", tell }
 ns._deal = function() return deal end
@@ -43,7 +61,7 @@ end
 function ns.BuyStart(id, qty, clicked, hear)
   if clicked ~= true then return nil, "buying needs a click" end
   if not (C_AuctionHouse and C_AuctionHouse.StartCommoditiesPurchase and id and qty and qty >= 1) then return nil, "nothing to buy" end
-  deal = { id = id, qty = math.floor(qty), state = "asking", tell = hear }
+  deal = { id = id, qty = math.floor(qty), state = "asking", tell = hear, at = time() }
   C_AuctionHouse.StartCommoditiesPurchase(id, deal.qty)
   return "asking"
 end
@@ -53,7 +71,7 @@ function ns.BuyConfirm(clicked)
   if clicked ~= true then return nil, "buying needs a click" end
   if not (deal and deal.state == "quoted") then return nil, "there is no price from the game to confirm" end
   if GetMoney and (ns.Try(GetMoney) or 0) < deal.total then return nil, "You do not have " .. ns.Coins(deal.total) .. "." end
-  deal.state = "confirming"
+  deal.state, deal.at = "confirming", time()
   C_AuctionHouse.ConfirmCommoditiesPurchase(deal.id, deal.qty)
   return "confirming"
 end
@@ -70,7 +88,7 @@ function ns.BuyListing(listing, clicked, hear)
   if clicked ~= true then return nil, "buying needs a click" end
   if not (listing and listing.auctionID and listing.price and C_AuctionHouse and C_AuctionHouse.PlaceBid) then return nil, "nothing to buy" end
   if GetMoney and (ns.Try(GetMoney) or 0) < listing.price then return nil, "You do not have " .. ns.Coins(listing.price) .. "." end
-  deal = { auctionID = listing.auctionID, qty = listing.qty or 1, total = listing.price, state = "bidding", tell = hear }
+  deal = { auctionID = listing.auctionID, qty = listing.qty or 1, total = listing.price, state = "bidding", tell = hear, at = time() }
   C_AuctionHouse.PlaceBid(listing.auctionID, listing.price)
   return "bidding"
 end
@@ -94,6 +112,16 @@ ns.On("AUCTION_HOUSE_PURCHASE_COMPLETED", function(auctionID)
   if deal and deal.state == "bidding" and deal.auctionID == auctionID then local d = deal; tell("bought", d.qty, d.total); deal = nil end
 end)
 ns.On("AUCTION_HOUSE_CLOSED", function() deal = nil end)
+
+-- A request the game never answered (the listing went, the connection hiccuped) must not sit there for good: after
+-- eight seconds it is dropped and said so. A quote waiting for your Confirm press is never dropped.
+function ns.BuyStale()
+  local d = deal
+  if not d or d.state == "quoted" or time() - (d.at or time()) < 8 then return false end
+  tell("failed", d.state == "asking" and "The game did not give a price. Try again." or "The game did not confirm the purchase. Check your mail before buying again.")
+  deal = nil
+  return true
+end
 
 -- ---- what the search column shows ----
 function ns.BuyRecent()
@@ -189,18 +217,19 @@ function ns.BuildBuy(page, overlay)
   f.Search = search
   -- when typing pauses, one request to the game prices every match on screen
   local turn = 0
-  local function live()
+  local function live(now)
     turn = turn + 1
     local mine = turn
     local function ask()
       if mine ~= turn then return end                     -- more was typed since
       local ids = {}
       for _, row in ipairs(f.found) do
-        if row.e and not ns.LiveKnown(row.e.id) then ids[#ids + 1] = row.e.id end
+        local _, _, age = ns.LivePrice(row.e and row.e.id)
+        if row.e and (not age or age > 25) then ids[#ids + 1] = row.e.id end        -- a live price over half a minute old is asked for again
       end
       if #ids > 0 then ns.PriceMany(ids, function() pcall(search) end) end
     end
-    if C_Timer and C_Timer.After then C_Timer.After(0.7, ask) else ask() end
+    if now == true then ask() elseif C_Timer and C_Timer.After then C_Timer.After(0.7, ask) else ask() end
   end
   f.Live = live
   f.box:SetScript("OnTextChanged", function() pcall(search); pcall(live) end)
@@ -238,6 +267,14 @@ function ns.BuildBuy(page, overlay)
   card.graph = ns.Graph(card, 250, 96)
   card.graph:SetPoint("TOPRIGHT", -6, -42)
 
+  -- how fresh the listings are, and a button to read them again now
+  card.refresh = ns.Button(card, "Refresh", 66, function() if f.Refresh then f.Refresh(true) end end)
+  card.refresh:SetHeight(18)
+  card.refresh:SetPoint("TOPRIGHT", -6, -6)
+  card.checked = ns.Text(card, "small", C.dim)
+  card.checked:SetPoint("RIGHT", card.refresh, "LEFT", -8, 0)
+  card.checked:SetJustifyH("RIGHT")
+
   local many = ns.Text(card, "label")
   many:SetPoint("TOPLEFT", 8, -176)
   many:SetText("HOW MANY")
@@ -247,10 +284,10 @@ function ns.BuildBuy(page, overlay)
   card.qty:SetAutoFocus(false)
   if card.qty.SetNumeric then card.qty:SetNumeric(true) end
   card.sum = ns.Text(card, "small")
-  card.sum:SetPoint("TOPLEFT", 8, -224)
+  card.sum:SetPoint("TOPLEFT", 8, -250)
   card.sum:SetWidth(470)
   card.yours = ns.Text(card, "small", C.dim)
-  card.yours:SetPoint("TOPLEFT", 8, -244)
+  card.yours:SetPoint("TOPLEFT", 8, -270)
   card.yours:SetWidth(470)
   card.yours:SetWordWrap(true)
   card.status = ns.Text(card, "small", C.brass)
@@ -302,6 +339,40 @@ function ns.BuildBuy(page, overlay)
   card.needs = ns.Button(card, "What my list needs", 134, function() if card.need then setQty(card.need) end end)
   card.needs:SetPoint("LEFT", cheapest, "RIGHT", 6, 0)
 
+  -- everything listed at or under a price you type: the pick the game's own screen does not have
+  local upto = ns.Text(card, "label")
+  upto:SetPoint("TOPLEFT", 8, -226)
+  upto:SetText("OR ALL UP TO")
+  card.coins = {}
+  local function coin(key, x, width, digits, texture)
+    local e = CreateFrame("EditBox", nil, card, "InputBoxTemplate")
+    e:SetSize(width, 20)
+    e:SetPoint("TOPLEFT", x, -221)
+    e:SetAutoFocus(false)
+    if e.SetNumeric then e:SetNumeric(true) end
+    if e.SetMaxLetters then e:SetMaxLetters(digits) end
+    e:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+    e:SetScript("OnEnterPressed", function(self) self:ClearFocus(); if card.UpTo then card.UpTo() end end)
+    local icon = card:CreateTexture(nil, "ARTWORK")
+    icon:SetSize(13, 13)
+    icon:SetTexture("Interface\\MoneyFrame\\" .. texture)
+    icon:SetPoint("LEFT", e, "RIGHT", 2, 0)
+    card.coins[key] = e
+  end
+  coin("gold", 112, 50, 6, "UI-GoldIcon")
+  coin("silver", 186, 28, 2, "UI-SilverIcon")
+  coin("copper", 238, 28, 2, "UI-CopperIcon")
+  function card.UpTo()
+    local function n(e) return tonumber(e:GetText()) or 0 end
+    local limit = n(card.coins.gold) * 10000 + n(card.coins.silver) * 100 + n(card.coins.copper)
+    if limit <= 0 then card.status:SetText("Type a price each first, in gold, silver and copper."); return end
+    if not card.ladder_ then card.status:SetText("Wait for the listings first."); return end
+    local qty = ns.QtyUnder(card.ladder_, limit)
+    if qty == 0 then card.status:SetText("Nothing is listed at " .. ns.Coins(limit) .. " or under.") else setQty(qty) end
+  end
+  local take = ns.Button(card, "Take them", 84, function() card.UpTo() end)
+  take:SetPoint("TOPLEFT", 290, -221)
+
   local function heard(what, a, b)
     if what == "quoted" then
       card.buy.label:SetText("Confirm")
@@ -319,8 +390,11 @@ function ns.BuildBuy(page, overlay)
         card.status:SetText(msg .. " Next on the list.")
       else
         local wasList = card.fromList
-        f.Pick(card.id, card.name, nil, false)
+        card.fromList, card.need = nil, nil
+        card.needs:Hide()
+        card.quiet = true                                   -- the price moving because you bought is not news
         card.status:SetText(msg .. (wasList and " That was the last thing on the list." or ""))
+        if f.Refresh then f.Refresh() end
       end
     else
       card.buy.label:SetText("Buy")
@@ -358,12 +432,21 @@ function ns.BuildBuy(page, overlay)
   local game = ns.Button(card, "Open in the game's Buy tab", 180, function() ns.OpenBuy(card.name) end)
   game:SetPoint("LEFT", toList, "RIGHT", 8, 0)
 
-  local function fill(ladder, b)
+  local function fill(ladder, b, again)
     if not ladder then
-      card.ladder[1]:SetText("The game has not answered. Click the item again to retry.")
+      card.at = time()                                      -- try again after the usual wait, not at once
+      if again and card.ladder_ then card.note, card.noteAt = "The game did not answer; trying again", time(); return end
+      card.ladder[1]:SetText("The game has not answered. Press Refresh to try again.")
       ns.Colour(card.ladder[1], C.brass)
       return
     end
+    local lowNow = ladder.other and ladder.other.price or nil
+    if again and card.ladder_ and not card.quiet then
+      local moved = ns.PriceMoved(card.low, lowNow)
+      if moved then card.note, card.noteAt = moved, time() end
+    end
+    card.quiet, card.low, card.at = nil, lowNow, time()
+    card.key = b and b.key or card.key
     card.ladder_ = ladder
     card.single = b and b.commodity == false
     for i = 1, #card.ladder do
@@ -392,12 +475,74 @@ function ns.BuildBuy(page, overlay)
     local values, label = ns.GraphSeries(card.id)
     card.graph:Set(values, label, market)
     sums()
+    if f.Clock then pcall(f.Clock) end
   end
+
+  -- read the open item's listings again. Called by the Refresh button and by the clock below; it only ever reads.
+  function f.Refresh(pressed)
+    local id = card.id
+    if not id then return end
+    if pressed then pcall(live, true) end
+    if card.asking then return end
+    card.asking = time()
+    card.checked:SetText("checking")
+    ns.Colour(card.checked, C.dim)
+    local sent = ns.LookKey(id, card.key, function(ladder, b)
+      if card.id ~= id then return end
+      card.asking = nil
+      pcall(fill, ladder, b, true)
+    end, true)
+    if not sent then card.asking = nil end
+  end
+  -- the line beside the button: what just moved, for a few seconds, then how long ago the listings were read
+  function f.Clock()
+    if not card.id then return end
+    if card.asking and time() - card.asking > 8 then card.asking = nil end      -- a look-up dropped when the window closed
+    if card.asking then return end
+    if ns._deal() then
+      card.checked:SetText("paused while you buy")
+      ns.Colour(card.checked, C.dim)
+    elseif card.note and time() - (card.noteAt or 0) <= 8 then
+      card.checked:SetText(card.note)
+      ns.Colour(card.checked, C.brass)
+    elseif card.at then
+      card.note = nil
+      card.checked:SetText("checked " .. ns.AgoShort(card.at))
+      ns.Colour(card.checked, C.dim)
+    else
+      card.checked:SetText("")
+    end
+  end
+  -- once a second while the page is on screen: tick the line over, and every ten seconds read the listings again
+  local function typing()
+    if card.qty.HasFocus and card.qty:HasFocus() == true then return true end
+    for _, e in pairs(card.coins) do if e.HasFocus and e:HasFocus() == true then return true end end
+    return false
+  end
+  local clock, since, column = CreateFrame("Frame", nil, f), 0, 0
+  clock:SetScript("OnUpdate", function(_, elapsed)
+    since = since + (tonumber(elapsed) or 0)
+    if since < 1 then return end
+    column, since = column + since, 0
+    pcall(ns.BuyStale)
+    pcall(f.Clock)
+    local queued, busy = ns._looks()
+    local idle = ns._deal() == nil and not typing()
+    if card:IsShown() and ns.BuyMayRefresh({ id = card.id, at = card.at, deal = not idle, queued = queued, busy = busy or card.asking, every = 10 }) then
+      f.Refresh()
+    elseif column >= 30 and idle and not busy and not card.asking then          -- the matches on the left, twice a minute
+      column = 0
+      pcall(live, true)
+    end
+  end)
 
   -- open an item: what is known shows at once, the listings a moment later
   function f.Pick(id, name, need, fromList)
     ns.BuyCancel()
     card.id, card.name, card.need, card.fromList, card.ladder_, card.single = id, name or ns.ItemName(id), need, fromList, nil, nil
+    card.at, card.low, card.key, card.asking, card.note, card.quiet = nil, nil, nil, nil, nil, nil
+    card.checked:SetText("")
+    for _, e in pairs(card.coins) do e:SetText("") end
     recall(id, card.name)
     card.title:SetText(card.name)
     local icon = ns.RowIcon and ns.RowIcon({ id = id })
@@ -433,6 +578,6 @@ function ns.BuildBuy(page, overlay)
       card.ladder[1]:SetText("The game would not look this item up.")
     end
   end
-  f:SetScript("OnShow", function() pcall(search); pcall(live) end)
+  f:SetScript("OnShow", function() pcall(search); pcall(live); if card.id and card.at then f.Refresh() end end)
   return f
 end
