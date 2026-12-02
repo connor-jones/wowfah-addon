@@ -1614,7 +1614,7 @@ do
   check("guide price: none for an item not in it", ns.GuidePrice(4306), nil)
   local s = ns.Suggest(15210, empty)
   check("nothing listed: the last recorded price here comes first", s.price .. " " .. s.source .. " " .. tostring(s.guess) .. " " .. s.duration, "42000 recorded true 3")
-  check("and says where it is from", s.why, "nothing is listed. It last went for about 4g 20s 0c on this auction house, 6 days ago")
+  check("and says where it is from", s.why, "nothing is listed. It was last listed at about 4g 20s 0c on this auction house, 6 days ago")
   stats[15211] = { lastSale = 25000.4, lastSaleAt = time() - 3 * 86400 }
   check("your own last sale beats a figure from similar items", ns.Suggest(15211, empty).price .. " " .. ns.Suggest(15211, empty).source, "25000 sold")
   stats[15211] = nil

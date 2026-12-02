@@ -4,7 +4,7 @@
 
 - New: **a price when nothing is listed**. The Sell page used to leave the price empty for an item nobody is selling,
   and random-stat gear never had a figure at all. It now fills in the best guide there is and says where it came
-  from: what the item last went for on your auction house, your own last sale, the lowest you last saw, what similar
+  from: what the item was last listed at on your auction house, your own last sale, the lowest you last saw, what similar
   items go for, and last of all a floor over the vendor price. A guide is marked as a guide, and is never less than
   beats the vendor. The first and fourth need the wowfah Sync app's newest build.
 - New: **quick prices** on the Sell page. Sell fast, Undercut, Match, Market and Hold out set the price for the short

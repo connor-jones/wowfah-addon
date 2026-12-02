@@ -119,7 +119,7 @@ end
 -- -> price (each), why (a sentence fragment), source ("recorded", "sold", "seen", "similar", "floor"); or nil
 function ns.GuessPrice(id, deposit)
   local guide, kind, days = ns.GuidePrice(id)
-  if guide and kind == 1 then return guide, "nothing is listed. It last went for about " .. ns.Coins(guide) .. " on this auction house" .. daysText(days), "recorded" end
+  if guide and kind == 1 then return guide, "nothing is listed. It was last listed at about " .. ns.Coins(guide) .. " on this auction house" .. daysText(days), "recorded" end
   local st = ns.ItemStats and ns.ItemStats(id)
   if st and st.lastSale and st.lastSale > 0 then
     local each = math.floor(st.lastSale + 0.5)
