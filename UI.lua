@@ -21,7 +21,7 @@ local function left(seconds)
 end
 
 local function signed(profit)
-  return ns.FormatMoney(profit), nil, profit >= 0 and ns.C.up or ns.C.down
+  return ns.Coins(profit), nil, profit >= 0 and ns.C.up or ns.C.down
 end
 
 -- each view: its tab label, the four column headings, the rows for a period and how one row reads.
@@ -39,32 +39,45 @@ VIEWS = {
     end,
     line = function(r)
       local good = r.good or (r.net and r.amount >= 0)
-      local text = r.net and ((r.amount >= 0 and "+" or "") .. ns.FormatMoney(r.amount)) or ns.FormatMoney(r.amount)
+      local text = r.net and ((r.amount >= 0 and "+" or "") .. ns.Coins(r.amount)) or ns.Coins(r.amount)
       local colour = r.kind == "Moved" and ns.C.dim or (good and ns.C.up or ns.C.down)
       return "", r.kind, r.label, text, colour, colour
     end },
   { tab = "Bags", heads = { "HOW MANY", "DO", "ITEM", "LEAVES YOU" }, empty = "Nothing in your bags has a price. Market prices come from the wowfah Sync app.",
     rows = function()
-      local plan = ns.BagPlan(ns.BagItems(true))
       local out = {}
-      if #plan.rows == 0 then return out end
-      out[1] = { head = true, act = "Auction", name = "Everything worth auctioning, after the cut", total = plan.auction }
-      out[2] = { head = true, act = "Vendor", name = "Everything better sold to a vendor", total = plan.vendor }
-      for _, r in ipairs(plan.rows) do out[#out + 1] = r end
+      local function section(title, plan)
+        if #plan.rows == 0 then return end
+        out[#out + 1] = { head = true, section = true, name = title }
+        if plan.auction > 0 then out[#out + 1] = { head = true, act = "Auction", name = "Worth auctioning, after the cut", total = plan.auction } end
+        if plan.vendor > 0 then out[#out + 1] = { head = true, act = "Vendor", name = "Better sold to a vendor", total = plan.vendor } end
+        for _, r in ipairs(plan.rows) do out[#out + 1] = r end
+      end
+      section("IN YOUR BAGS", ns.BagPlan(ns.BagItems(true)))
+      local bank, mine, shared = {}, nil, nil
+      if ns.BankItems then bank, mine, shared = ns.BankItems() end
+      local seen = mine or shared
+      if seen then
+        section("IN YOUR BANK, SEEN " .. string.upper(ns.Ago(seen)), ns.BagPlan(bank))
+      elseif #out > 0 then
+        out[#out + 1] = { head = true, section = true, name = "YOUR BANK: OPEN IT ONCE AND WHAT IS WORTH SELLING IS LISTED HERE" }
+      end
       return out
     end,
     line = function(r)
+      if r.section then return "", "", r.name, "", ns.C.brass, ns.C.brass end
       local colour = r.act == "Auction" and ns.C.up or ns.C.dim
-      if r.head then return "", r.act, r.name, ns.FormatMoney(r.total), ns.C.brass, colour == ns.C.dim and ns.C.text or colour end
-      return "x" .. r.qty, r.act, r.name .. (r.pace and ("   " .. r.pace) or ""), ns.FormatMoney(r.total), colour, ns.C.text
+      if r.head then return "", r.act, r.name, ns.Coins(r.total), ns.C.brass, colour == ns.C.dim and ns.C.text or colour end
+      local where = r.place and ("   in the " .. r.place) or ""
+      return "x" .. r.qty, r.act, r.name .. (r.pace and ("   " .. r.pace) or "") .. where, ns.Coins(r.total), colour, ns.C.text
     end },
   { tab = "Recent", heads = { "WHEN", "WHAT", "ITEM", "AMOUNT" }, empty = "Nothing recorded yet. Collect auction house mail and it will appear here.",
     rows = function() return ns.Recent(200) end,
     line = function(e)
       local k = KIND[e.kind] or { e.kind, "dim" }
       local amount = ""
-      if e.kind == "sale" or e.kind == "purchase" then amount = ns.FormatMoney(e.gross)
-      elseif e.deposit > 0 then amount = ns.FormatMoney(e.deposit) .. " lost" end
+      if e.kind == "sale" or e.kind == "purchase" then amount = ns.Coins(e.gross)
+      elseif e.deposit > 0 then amount = ns.Coins(e.deposit) .. " lost" end
       return date("%d %b %H:%M", e.ts), k[1], e.qty .. " x " .. e.name, amount, ns.C[k[2]]
     end },
   { tab = "Items", period = true, heads = { "SOLD", "BOUGHT", "ITEM", "PROFIT" }, empty = "No sales or purchases in this period.",
@@ -85,7 +98,7 @@ VIEWS = {
     line = function(d)
       local text, _, colour = signed(d.profit)
       return date("%a %d %b", d.day), d.nSales .. (d.nSales == 1 and " sale" or " sales"),
-        "Sold " .. ns.FormatMoney(d.sales) .. "   Bought " .. ns.FormatMoney(d.bought), text, nil, colour
+        "Sold " .. ns.Coins(d.sales) .. "   Bought " .. ns.Coins(d.bought), text, nil, colour
     end },
   { tab = "Characters", period = true, heads = { "", "SALES", "CHARACTER", "PROFIT" }, empty = "No sales or purchases in this period.",
     rows = function(since) return ns.ByCharacter(since) end,
@@ -95,30 +108,45 @@ VIEWS = {
     end },
   { tab = "Holding", heads = { "LEFT", "", "ITEM", "COST" }, empty = "Nothing bought that you have not sold again.",
     rows = function() return ns.Holding() end,
-    line = function(h) return h.qty .. " left", "", h.name .. "   paid " .. ns.FormatMoney(h.each) .. " each", ns.FormatMoney(h.cost) end },
+    line = function(h) return h.qty .. " left", "", h.name .. "   paid " .. ns.Coins(h.each) .. " each", ns.Coins(h.cost) end },
   { tab = "Auctions", heads = { "TIME LEFT", "", "AUCTION", "LOWEST YOU SAW" }, empty = "Open the auction house to list your auctions here.",
     rows = function() return ns.MyAuctions() end,
     line = function(a)
-      local low = a.low and (ns.FormatMoney(a.low) .. ", " .. ns.Ago(a.lowAt)) or "not browsed"
+      local low = a.low and (ns.Coins(a.low) .. ", " .. ns.Ago(a.lowAt)) or "not browsed"
       return left(a.left), a.beaten and "Beaten" or (a.low and "Lowest" or ""),
-        a.qty .. " x " .. a.name .. "   " .. ns.FormatMoney(a.each) .. " each", low, a.beaten and ns.C.down or ns.C.up,
+        a.qty .. " x " .. a.name .. "   " .. ns.Coins(a.each) .. " each", low, a.beaten and ns.C.down or ns.C.up,
         a.beaten and ns.C.down or ns.C.text
     end },
   { tab = "Unsold", heads = { "CAME BACK", "SOLD", "ITEM", "DEPOSITS LOST" }, empty = "Nothing has come back unsold. Expired and cancelled auctions are listed here with what to do next.",
     rows = function() return ns.Unsold() end,
     line = function(u)
       return u.failed .. " time" .. (u.failed == 1 and "" or "s"), u.sold .. " of " .. math.max(u.posted, u.sold + u.failed),
-        u.name .. "   " .. u.advice, ns.FormatMoney(u.lost), ns.C.down, u.lost > 0 and ns.C.down or ns.C.dim
+        u.name .. "   " .. u.advice, ns.Coins(u.lost), ns.C.down, u.lost > 0 and ns.C.down or ns.C.dim
     end },
   { tab = "Deals", heads = { "BELOW", "", "ITEM", "PROFIT EACH" }, empty = "No deals in the price list. It comes from the wowfah Sync app; /reload loads the newest.",
     rows = function() return ns.Deals() end,
     line = function(d)
-      return d.off .. "%", "", d.name .. "   lowest " .. ns.FormatMoney(d.low) .. ", market " .. ns.FormatMoney(d.market) .. ", " .. d.sold .. " sold a day",
-        ns.FormatMoney(d.profit), ns.C.up, ns.C.up
+      return d.off .. "%", "", d.name .. "   lowest " .. ns.Coins(d.low) .. ", market " .. ns.Coins(d.market) .. ", " .. d.sold .. " sold a day",
+        ns.Coins(d.profit), ns.C.up, ns.C.up
     end },
 }
 
 for _, v in ipairs(ns.views or {}) do VIEWS[#VIEWS + 1] = v end
+local function LIST_ROW_Y(i) return -13 - i * 18 end
+
+-- the icon for a row that is about one item: its id is in a different place in different views
+function ns.RowIcon(e)
+  if type(e) ~= "table" or e.head or e.card then return nil end
+  local id = e.out or e.id or e.itemID          -- a craft row is about what it makes
+  if type(id) ~= "number" or id <= 0 then return nil end
+  local get = (C_Item and C_Item.GetItemIconByID) or GetItemIcon
+  return get and ns.Try(get, id) or nil
+end
+
+-- a stock icon for each tab, by the game's own file number (each is the icon of an item traded in WoW Forever)
+local TAB_ICON = { Gold = "Interface\\MoneyFrame\\UI-GoldIcon", Prices = 134440, Bags = 133634, Crafts = 133057, Deals = 134134, Recent = 134414,
+  Items = 132889, Days = 134377, Characters = 135026, Holding = 133633, Auctions = 134938, Unsold = 135435 }
+
 -- two rows of tabs: what to do now, then your records
 local TAB_ROWS = { { "Gold", "Prices", "Bags", "Crafts", "Deals" }, { "Recent", "Items", "Days", "Characters", "Holding", "Auctions", "Unsold" } }
 local NEEDS_PRICES = { Prices = false, Bags = true, Crafts = true, Deals = true }
@@ -139,9 +167,9 @@ function ns.RefreshUI()
     local card = window.cards[i]
     card.value:SetText(ns.Coins(s.profit))
     ns.Colour(card.value, s.profit >= 0 and C.up or C.down)
-    card.sold:SetText(string.format("Sold %s (%d)", ns.FormatMoney(s.sales), s.nSales))
-    card.bought:SetText(string.format("Bought %s (%d)", ns.FormatMoney(s.bought), s.nBought))
-    card.fees:SetText("Fees " .. ns.FormatMoney(s.fees + s.lost))
+    card.sold:SetText(string.format("Sold %s (%d)", ns.Coins(s.sales), s.nSales))
+    card.bought:SetText(string.format("Bought %s (%d)", ns.Coins(s.bought), s.nBought))
+    card.fees:SetText("Fees " .. ns.Coins(s.fees + s.lost))
   end
   for i, card in ipairs(window.cards) do ns.SetBorder(card, i == window.period and C.brass or C.line) end
   local view = VIEWS[window.tab] or VIEWS[1]
@@ -166,8 +194,14 @@ function ns.RefreshUI()
       line.when:SetText(a); line.kind:SetText(b); line.item:SetText(c); line.amount:SetText(d)
       ns.Colour(line.kind, bc or C.text)
       ns.Colour(line.amount, dc or C.text)
+      local icon = ns.RowIcon(e)
+      if icon then line.icon:SetTexture(icon); line.icon:Show() else line.icon:Hide() end
+      line.item:SetPoint("TOPLEFT", icon and 197 or 178, LIST_ROW_Y(i))
+      ns.Colour(line.item, type(e) == "table" and e.section and C.brass or C.text)
+      if type(e) == "table" and (e.head or e.net) then line.band:Show() else line.band:Hide() end
     else
       line.when:SetText(""); line.kind:SetText(""); line.item:SetText(""); line.amount:SetText("")
+      line.icon:Hide(); line.band:Hide()
     end
     if line.hit then line.hit.e, line.hit.view = e, view end
   end
@@ -258,6 +292,16 @@ local function build()
         local b = ns.Button(f, name, tw, function() f.tab = i; ns.RefreshUI() end)
         b:SetPoint("TOPLEFT", 14 + (n - 1) * (tw + 4), -156 - (r - 1) * 28)
         b:SetScript("OnLeave", function(self) ns.SetBorder(self, self.on and C.brass or C.line); ns.Colour(self.label, self.on and C.brass or C.text) end)
+        if TAB_ICON[name] then                 -- a small icon before the name; the name moves over to make room
+          local icon = b:CreateTexture(nil, "ARTWORK")
+          icon:SetSize(14, 14)
+          icon:SetTexture(TAB_ICON[name])
+          icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+          icon:SetPoint("RIGHT", b.label, "LEFT", -5, 0)
+          b.label:ClearAllPoints()
+          b.label:SetPoint("CENTER", 9, 0)
+          b.icon = icon
+        end
         f.tabs[i] = b
       end
     end
@@ -301,6 +345,16 @@ local function build()
     row.kind = ns.Text(list, "small")
     row.kind:SetPoint("TOPLEFT", 106, y)
     row.kind:SetWidth(70)
+    row.band = list:CreateTexture(nil, "BACKGROUND", nil, 2)       -- behind a heading row, so the list reads in blocks
+    row.band:SetColorTexture(ns.C.brass[1], ns.C.brass[2], ns.C.brass[3], 0.09)
+    row.band:SetPoint("TOPLEFT", 1, y + 3)
+    row.band:SetSize(W - 30, 18)
+    row.band:Hide()
+    row.icon = list:CreateTexture(nil, "ARTWORK")                  -- the item's own icon
+    row.icon:SetSize(14, 14)
+    row.icon:SetPoint("TOPLEFT", 178, y + 1)
+    row.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+    row.icon:Hide()
     row.item = ns.Text(list, "small")
     row.item:SetPoint("TOPLEFT", 178, y)
     row.item:SetWidth(390)
@@ -445,7 +499,7 @@ function ns.ToggleUI()
     if not ok then
       ns.Print("could not open the window (" .. tostring(made) .. "). Your data is still being recorded.")
       local s = ns.Summarise(0)
-      ns.Print("All time profit " .. ns.FormatMoney(s.profit) .. " from " .. s.nSales .. " sales.")
+      ns.Print("All time profit " .. ns.Coins(s.profit) .. " from " .. s.nSales .. " sales.")
       return
     end
     window = made

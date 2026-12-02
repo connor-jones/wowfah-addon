@@ -2,7 +2,7 @@
 ## Title: wowfah Ledger
 ## Notes: Where your gold comes from and goes, auction house prices on tooltips, deals, crafting profit and a ledger of your sales. From wowfah.com.
 ## Author: wowfah.com
-## Version: 0.13.0
+## Version: 0.14.0
 ## X-Website: https://wowfah.com/addon
 ## X-License: MIT
 ## X-Curse-Project-ID: 1810693
@@ -25,6 +25,7 @@ Posting.lua
 Prices.lua
 Insight.lua
 Verdict.lua
+Bank.lua
 Craft.lua
 Guild.lua
 Loot.lua

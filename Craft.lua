@@ -112,16 +112,16 @@ table.insert(ns.views, { tab = "Crafts", prices = true, heads = { "SELLS", "", "
     if c.missing > 0 then
       return sells, "", c.name .. "   a material has no price", "", ns.C.dim, ns.C.dim
     end
-    return sells, "", c.name .. "   materials " .. ns.FormatMoney(c.cost) .. ", sells for " .. ns.FormatMoney(c.revenue),
-      (c.profit >= 0 and "" or "-") .. ns.FormatMoney(math.abs(c.profit)), ns.C.dim, c.profit >= 0 and ns.C.up or ns.C.down
+    return sells, "", c.name .. "   materials " .. ns.Coins(c.cost) .. ", sells for " .. ns.Coins(c.revenue),
+      (c.profit >= 0 and "" or "-") .. ns.Coins(math.abs(c.profit)), ns.C.dim, c.profit >= 0 and ns.C.up or ns.C.down
   end,
   tip = function(c, tt)
     tt:AddLine(c.name)
     for _, r in ipairs(c.reagents) do
-      tt:AddDoubleLine(r.qty .. " x " .. (ns.ItemName and ns.ItemName(r.id) or r.id), r.price and ns.FormatMoney(r.price * r.qty) or "no price", 1, 1, 1, 1, 1, 1)
+      tt:AddDoubleLine(r.qty .. " x " .. (ns.ItemName and ns.ItemName(r.id) or r.id), r.price and ns.Coins(r.price * r.qty) or "no price", 1, 1, 1, 1, 1, 1)
     end
-    tt:AddDoubleLine("Materials", ns.FormatMoney(c.cost), 0.83, 0.64, 0.30, 1, 1, 1)
-    tt:AddDoubleLine("Sells for, after the cut", ns.FormatMoney(c.revenue), 0.83, 0.64, 0.30, 1, 1, 1)
+    tt:AddDoubleLine("Materials", ns.Coins(c.cost), 0.83, 0.64, 0.30, 1, 1, 1)
+    tt:AddDoubleLine("Sells for, after the cut", ns.Coins(c.revenue), 0.83, 0.64, 0.30, 1, 1, 1)
     tt:AddLine("Click for the item's prices", 0.6, 0.65, 0.6)
   end,
   click = function(c) if ns.LookupSelect then ns.LookupSelect(c.out); ns.ShowTab("Prices") end end,

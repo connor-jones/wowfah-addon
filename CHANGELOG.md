@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.14.0
+
+- New: a **wowfah tab under the auction house**. It is always there while the auction house is open and shows how many
+  things are worth posting. Click it to open or close the posting list, so a closed list can never be lost.
+- New: **your bank in the Bags tab**. Open your bank once and the addon remembers what in it can be traded, for this
+  character and the account bank. The Bags tab lists it under your bags with what each thing would leave you, and the
+  posting list says how much more is waiting in the bank. Nothing is moved for you and bank contents are not uploaded.
+- New: **icons**. Every row about an item shows the item's icon, each tab has one, amounts use the game's coin icons,
+  and totals sit on a tinted band so the lists read in blocks.
+- Better: the Prices tab finds any item in the price list by name straight away, using names from wowfah Sync 0.3.2.
+
 ## 0.13.0
 
 - New: a **Prices** tab to look any item up without leaving the game. Type a name, shift-click an item or a link into

@@ -50,7 +50,7 @@ function ns.RecordLine(itemID)
   if not (s and (s.nPosted or 0) > 0) then return nil end
   local parts = { "posted " .. s.nPosted, "sold " .. s.nSales }
   if (s.nFailed or 0) > 0 then parts[#parts + 1] = s.nFailed .. " came back" end
-  if (s.lost or 0) > 0 then parts[#parts + 1] = ns.FormatMoney(s.lost) .. " in deposits lost" end
+  if (s.lost or 0) > 0 then parts[#parts + 1] = ns.Coins(s.lost) .. " in deposits lost" end
   return table.concat(parts, ", ")
 end
 
@@ -78,14 +78,14 @@ function ns.BagPlan(items)
       if it.quality == 0 then junk[it.id] = (junk[it.id] or 0) + it.qty
       elseif not it.bound then
         free[it.id] = (free[it.id] or 0) + it.qty
-        if it.bag and not at[it.id] then at[it.id] = it end       -- where one of them is, for the posting list
+        if (it.bag or it.place) and not at[it.id] then at[it.id] = it end       -- where one of them is, for the posting list
       else plan.keep = plan.keep + 1 end          -- bound gear is yours to keep
     end
   end
   local function row(id, qty, act, each, pace)
     local total = each * qty
     plan.rows[#plan.rows + 1] = { id = id, name = itemName(id), qty = qty, act = act, each = each, total = total, pace = pace,
-      bag = at[id] and at[id].bag, slot = at[id] and at[id].slot }
+      bag = at[id] and at[id].bag, slot = at[id] and at[id].slot, place = at[id] and at[id].place }
     if act == "Auction" then plan.auction, plan.nAuction = plan.auction + total, plan.nAuction + 1 else plan.vendor = plan.vendor + total end
   end
   for id, qty in pairs(junk) do

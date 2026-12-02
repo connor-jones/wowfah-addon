@@ -898,6 +898,59 @@ local pp = WowfahLedgerDB.postPanel
 check("the posting list is on at the auction house", pp, true)
 check("clicking a line puts the item in the sell box", ns._offer(planNow.rows[1]) and (offered.bag .. ":" .. offered.slot), "0:1")
 check("no bag slot, nothing offered", ns._offer({ id = 1 }), false)
+-- ---- the tab under the auction house: closing the list never loses it ----
+local ahTab = ns._postTab()
+check("a tab is made under the auction house", ahTab ~= nil, true)
+check("the tab says how many things are worth posting", ahTab.label.text, "wowfah: 2 to post")
+ns.ShowPostPanel(false)
+check("the list can be closed", WowfahLedgerDB.postPanel, false)
+ahTab.onOnClick(ahTab)
+check("and the tab opens it again", WowfahLedgerDB.postPanel, true)
+ns.ShowPostPanel(false)
+fire("AUCTION_HOUSE_SHOW")
+check("a closed list stays closed on the next visit, with its tab still there", tostring(WowfahLedgerDB.postPanel) .. " " .. tostring(ns._postTab() == ahTab), "false true")
+ns.ShowPostPanel(true)
+
+-- ---- the bank: remembered from the last time it was open ----
+Enum.BankType = { Character = 0, Account = 2 }
+C_Bank.FetchPurchasedBankTabData = function(kind) return kind == 0 and { { ID = 6 }, { ID = 7 } } or { { ID = 12 } } end
+local bankSlots = { [6] = { { itemID = 4306, stackCount = 40, quality = 1 }, { itemID = 3860, stackCount = 3, quality = 1, isBound = true } },
+  [7] = { { itemID = 4306, stackCount = 10, quality = 1 }, { itemID = 7001, stackCount = 2, quality = 0 } },
+  [12] = { { itemID = 3860, stackCount = 8, quality = 1 } } }
+local bagSlots, bagInfo = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
+C_Container.GetContainerNumSlots = function(bag) return bankSlots[bag] and 2 or bagSlots(bag) end
+C_Container.GetContainerItemInfo = function(bag, slot) if bankSlots[bag] then return bankSlots[bag][slot] end return bagInfo(bag, slot) end
+check("bank: nothing known before it has been opened", #ns.BankItems(), 0)
+fire("BANKFRAME_OPENED")
+local inBank, mineAt, sharedAt = ns.BankItems()
+local function held(place, id) for _, it in ipairs(inBank) do if it.place == place and it.id == id then return it.qty end end end
+check("bank: every tab is read and stacks are added up", held("bank", 4306), 50)
+check("bank: bound things are left out", held("bank", 3860), nil)
+check("bank: the account bank is kept apart", held("account bank", 3860), 8)
+check("bank: when it was seen", mineAt == time() and sharedAt == time(), true)
+bankSlots[6][1].stackCount = 20
+fire("BAG_UPDATE_DELAYED")
+check("bank: changes are seen while it is open", select(1, held("bank", 4306)) == nil and 0 or (function() inBank = ns.BankItems(); return held("bank", 4306) end)(), 30)
+fire("BANKFRAME_CLOSED")
+bankSlots[6][1].stackCount = 1
+fire("BAG_UPDATE_DELAYED")
+inBank = ns.BankItems()
+check("bank: and not read once it is shut", held("bank", 4306), 30)
+local bankPlan = ns.BagPlan(inBank)
+check("bank: plan rows say where the thing is", bankPlan.rows[1].place ~= nil, true)
+check("bank: one line for the posting list", ns.BankLine():match("^2 more things in your bank would leave ") ~= nil, true)
+local saved = WowfahLedgerDB.bank.chars[ns.charKey]
+check("bank: stored under this character", saved.free[4306], 30)
+ns.charKey = "Alt-ForeverPvE1"
+inBank = ns.BankItems()
+check("bank: another character sees only the account bank", #inBank .. " " .. inBank[1].place, "1 account bank")
+ns.charKey = "Thrall-ForeverPvE1"
+C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = bagSlots, bagInfo
+check("row icon: an item row has one, a heading does not", tostring(ns.RowIcon({ id = 4306 })) .. " " .. tostring(ns.RowIcon({ head = true, id = 4306 })), "nil nil")
+C_Item.GetItemIconByID = function(id) return 130000 + id end
+check("row icon: from the game", ns.RowIcon({ id = 4306 }), 134306)
+check("row icon: a craft shows what it makes", ns.RowIcon({ id = 99, out = 3860 }), 133860)
+
 inbox = {
   { subject = "Auction successful: Silk Cloth", money = 4750, invoice = { type = "seller", name = "Silk Cloth", bid = 5000, buyout = 5000, deposit = 0, cut = 250, count = 20 } },
   { subject = "Auction expired: Mithril Bar", item = { id = 3860, name = "Mithril Bar", count = 5 } },
@@ -938,6 +991,13 @@ local found = ns.FindItems("cloth")
 check("search: by part of a name, best seller first", #found .. " " .. found[1].id, "2 2589")
 check("search: an exact name wins", ns.FindItems("silk cloth")[1].id, 4306)
 check("search: too short to search", #ns.FindItems("s"), 0)
+WowfahPrices.n = { [9999] = "Arcanite Bar", [4306] = "Silk Cloth" }
+WowfahPrices.p[9999] = { 400000, 390000, 5 }
+ns._lookup.reset()
+check("search: names from the Sync app, for items the game has not loaded", ns.FindItems("arcanite")[1].id, 9999)
+check("search: and the name is shown as written", ns.FindItems("arcanite")[1].name, "Arcanite Bar")
+WowfahPrices.n, WowfahPrices.p[9999] = nil, nil
+ns._lookup.reset()
 check("a link picks its item", ns.LookupQuery("|cffffffff|Hitem:3860::::|h[Mithril Bar]|h|r"), 3860)
 check("and it is remembered", WowfahLedgerDB.lookups[1], 3860)
 local function cardLine(id, label)

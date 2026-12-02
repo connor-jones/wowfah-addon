@@ -1,8 +1,12 @@
 
 WowfahLedgerDB = {
-	["addon"] = "0.13.0",
+	["addon"] = "0.14.0",
 	["auctioneers"] = {
 		["8724:1454"] = "Wrahk|The Barrens|The Crossroads|1794754590",
+	},
+	["bank"] = {
+		["chars"] = {
+		},
 	},
 	["chars"] = {
 		["Thrall-ForeverPvE1"] = "3|Horde|1|0|0|18|1794754590",

@@ -16,15 +16,15 @@ function ns.Unsold()
       local _, _, lowest = ns.SitePrice(id)
       local advice
       if v and v.market and v.best == "vendor" then
-        advice = "Vendor it: " .. ns.FormatMoney(v.vendor) .. " each"
+        advice = "Vendor it: " .. ns.Coins(v.vendor) .. " each"
       elseif s.nFailed >= 3 and s.nSales == 0 then
         advice = "Stop posting it: never sold in " .. s.nFailed .. " tries"
       elseif v and v.slow then
         advice = "Rarely sells: post it for the longest time, or keep it"
       elseif lowest and lowest > 0 then
-        advice = "Relist near " .. ns.FormatMoney(lowest) .. ", the lowest listed"
+        advice = "Relist near " .. ns.Coins(lowest) .. ", the lowest listed"
       elseif v and v.market then
-        advice = "Relist near " .. ns.FormatMoney(v.market) .. ", the market price"
+        advice = "Relist near " .. ns.Coins(v.market) .. ", the market price"
       else
         advice = "Check the price before relisting"
       end
@@ -46,13 +46,14 @@ local function refresh()
   panel.rowsData = rows
   local top = math.max(0, math.min(panel.offset or 0, #rows - ROWS))
   panel.offset = top
-  panel.total:SetText(#rows > 0 and ("All of it leaves you " .. ns.FormatMoney(plan.auction)) or "")
+  panel.total:SetText(#rows > 0 and ("All of it leaves you " .. ns.Coins(plan.auction)) or "")
+  if panel.bank then panel.bank:SetText(ns.BankLine and ns.BankLine() or "") end
   for i = 1, ROWS do
     local line, r = panel.lines[i], rows[top + i]
     line.row = r
     if r then
       line.name:SetText(r.name .. (r.qty > 1 and (" x" .. r.qty) or ""))
-      line.value:SetText(ns.FormatMoney(r.each))
+      line.value:SetText(ns.Coins(r.each))
       line.pace:SetText(r.pace or "")
       line:Show()
     else
@@ -81,15 +82,19 @@ ns._offer = offer
 local function build(parent)
   local C = ns.C
   local f = CreateFrame("Frame", "WowfahLedgerPostPanel", parent)
-  f:SetSize(262, 62 + ROWS * 30)
+  f:SetSize(262, 78 + ROWS * 30)
   f:SetPoint("TOPLEFT", parent, "TOPRIGHT", 3, 0)
   ns.Flat(f, C.bg, C.line)
   f:EnableMouse(true)
   local title = ns.Text(f, "label")
   title:SetPoint("TOPLEFT", 10, -9)
   title:SetText("WORTH POSTING")
-  local x = ns.Button(f, "x", 22, function() ns.db.postPanel = false; f:Hide(); ns.Print("The posting list is hidden. /wowfah post brings it back.") end)
+  local x = ns.Button(f, "x", 22, function() ns.ShowPostPanel(false) end)       -- the tab under the auction house opens it again
   x:SetPoint("TOPRIGHT", -6, -5)
+  f.bank = ns.Text(f, "small", C.brass)
+  f.bank:SetPoint("BOTTOMLEFT", 10, 7)
+  f.bank:SetWidth(244)
+  f.bank:SetWordWrap(false)
   f.total = ns.Text(f, "small", C.dim)
   f.total:SetPoint("TOPLEFT", 10, -26)
   ns.Rule(f, -44)
@@ -131,9 +136,58 @@ local function build(parent)
   return f
 end
 
+-- how many things in the bags are worth posting, for the tab's label
+function ns.PostCount()
+  local n = 0
+  for _, r in ipairs(ns.BagPlan(ns.BagItems(true)).rows) do if r.act == "Auction" then n = n + 1 end end
+  return n
+end
+
+-- a tab hanging under the auction house, always there while it is open: click to open or close the posting list.
+-- It is the addon's own button beside the game's tabs, so the game's own tab code is never touched.
+local tab
+
+local function tabText()
+  if not tab then return end
+  local n = ns.PostCount()
+  tab.label:SetText(n > 0 and string.format("wowfah: %d to post", n) or "wowfah")
+  local on = ns.db and ns.db.postPanel
+  ns.SetBorder(tab, on and ns.C.brass or ns.C.line)
+  ns.Colour(tab.label, on and ns.C.brass or ns.C.text)
+end
+ns._postTab = function() return tab end
+
+local function buildTab(ah)
+  local b = ns.Button(ah, "wowfah", 132, function() ns.ShowPostPanel(not ns.db.postPanel) end)
+  b:SetHeight(26)
+  b:SetPoint("TOPRIGHT", ah, "BOTTOMRIGHT", -8, 1)
+  if b.SetFrameStrata then b:SetFrameStrata("HIGH") end
+  local icon = b:CreateTexture(nil, "ARTWORK")
+  icon:SetSize(14, 14)
+  icon:SetTexture("Interface\\AddOns\\WowfahLedger\\icon")
+  icon:SetPoint("LEFT", 7, 0)
+  b.label:ClearAllPoints()
+  b.label:SetPoint("LEFT", 26, 0)
+  b:SetScript("OnEnter", function(self)
+    ns.SetBorder(self, ns.C.brass)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_TOP")
+    GameTooltip:AddLine("wowfah posting list")
+    GameTooltip:AddLine("What in your bags is worth posting, best first. Click to open or close it.", 0.6, 0.65, 0.6, true)
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end; tabText() end)
+  return b
+end
+
 function ns.ShowPostPanel(show)
   ns.db.postPanel = show and true or false
   local ah = AuctionHouseFrame
+  if not tab and type(ah) == "table" then
+    local ok, made = pcall(buildTab, ah)
+    if ok then tab = made else ns.db.debug.lastError = tostring(made) end
+  end
+  pcall(tabText)
   if show and not panel and type(ah) == "table" then
     local ok, made = pcall(build, ah)
     if ok then panel = made else ns.db.debug.lastError = tostring(made) end
@@ -145,9 +199,9 @@ end
 
 ns.On("AUCTION_HOUSE_SHOW", function()
   if ns.db.postPanel == nil then ns.db.postPanel = true end
-  if ns.db.postPanel then pcall(ns.ShowPostPanel, true) end
+  pcall(ns.ShowPostPanel, ns.db.postPanel)          -- the tab is made either way, so a closed list can always be opened again
 end)
-ns.On("BAG_UPDATE_DELAYED", function() pcall(refresh) end)
+ns.On("BAG_UPDATE_DELAYED", function() pcall(refresh); pcall(tabText) end)
 ns.On("OWNED_AUCTIONS_UPDATED", function() pcall(refresh) end)
 
 -- ---- at the mailbox: what is waiting ----

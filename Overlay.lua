@@ -27,7 +27,7 @@ local function period()
 end
 
 local function signed(copper)
-  return (copper >= 0 and "+" or "") .. ns.FormatMoney(copper)
+  return (copper >= 0 and "+" or "") .. ns.Coins(copper)
 end
 
 -- the latest changes under one heading, as a tooltip on its line
@@ -48,8 +48,8 @@ local function hideTip() if GameTooltip then GameTooltip:Hide() end end
 
 local function breakdown(tt, since)
   local v = ns.MoneyView(since)
-  for _, r in ipairs(v.income) do tt:AddDoubleLine(r.label, "+" .. ns.FormatMoney(r.amount), 1, 1, 1, 0.5, 0.77, 0.42) end
-  for _, r in ipairs(v.spending) do tt:AddDoubleLine(r.label, "-" .. ns.FormatMoney(r.amount), 1, 1, 1, 0.87, 0.39, 0.31) end
+  for _, r in ipairs(v.income) do tt:AddDoubleLine(r.label, "+" .. ns.Coins(r.amount), 1, 1, 1, 0.5, 0.77, 0.42) end
+  for _, r in ipairs(v.spending) do tt:AddDoubleLine(r.label, "-" .. ns.Coins(r.amount), 1, 1, 1, 0.87, 0.39, 0.31) end
   if #v.income + #v.spending == 0 then tt:AddLine("No gold in or out yet.", 0.6, 0.65, 0.6) end
 end
 ns.MoneyTooltip = breakdown
@@ -68,7 +68,7 @@ function ns.RefreshOverlay()
     if rate then side = signed(math.floor(rate / 100 + 0.5) * 100) .. " an hour" end
   elseif p.key == "today" then
     local done, _, goal = ns.GoalProgress()
-    if done then side, share = math.floor(done * 100 + 0.5) .. "% of " .. ns.FormatMoney(goal), done end
+    if done then side, share = math.floor(done * 100 + 0.5) .. "% of " .. ns.Coins(goal), done end
   end
   panel.side:SetText(side)
   if share then
@@ -93,13 +93,13 @@ function ns.RefreshOverlay()
     -- as many headings as fit, the largest first; whatever is left is added up on one line
     local function section(title, rows, total, sign, colour, room)
       if #rows == 0 then return end
-      put(title, sign .. ns.FormatMoney(total), colour, nil, true)
+      put(title, sign .. ns.Coins(total), colour, nil, true)
       local rest = 0
       for i, r in ipairs(rows) do
-        if i < room or (i == room and #rows == room) then put("  " .. r.label, ns.FormatMoney(r.amount), C.text, r.key)
+        if i < room or (i == room and #rows == room) then put("  " .. r.label, ns.Coins(r.amount), C.text, r.key)
         else rest = rest + r.amount end
       end
-      if rest > 0 then put("  Everything else", ns.FormatMoney(rest), C.dim) end
+      if rest > 0 then put("  Everything else", ns.Coins(rest), C.dim) end
     end
     local half = math.floor((MAX_LINES - 2) / 2)
     local inRoom = math.max(half, MAX_LINES - 2 - math.min(#v.spending, half))

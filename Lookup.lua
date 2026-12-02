@@ -7,13 +7,14 @@ local _, ns = ...
 ns.views = ns.views or {}
 
 local index, indexed = {}, false      -- item id -> lower-case name, for everything the price list holds
+local named = {}                      -- item id -> its name as the Sync app wrote it
 local selected, query, paid, count = nil, "", 0, 1
 
 local function nameOf(id)
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   local name = get and ns.Try(get, id)
   if not name and C_Item and C_Item.GetItemNameByID then name = ns.Try(C_Item.GetItemNameByID, id) end
-  return name
+  return name or named[id]
 end
 ns.ItemName = function(id) return nameOf(id) or ("item " .. tostring(id)) end
 
@@ -35,6 +36,11 @@ function ns.BuildNameIndex()
   local t = WowfahPrices
   if type(t) == "table" and type(t.p) == "table" then
     for id in pairs(t.p) do ids[#ids + 1] = id end
+  end
+  if type(t) == "table" and type(t.n) == "table" then       -- names written by the Sync app: no waiting for the game to load them
+    for id, name in pairs(t.n) do
+      if type(id) == "number" and type(name) == "string" and name ~= "" then index[id] = name:lower(); named[id] = name end
+    end
   end
   for id, s in pairs(ns.AllItemStats and ns.AllItemStats() or {}) do
     if s.name and s.name ~= "" then index[id] = s.name:lower() end
@@ -162,40 +168,40 @@ function ns.ItemCard(id)
   put("Item", ns.ItemName(id) .. "   |cff7d8a80click here to go back to the list|r", "", nil)
   local market, at, lowest, sold = ns.SitePrice(id)
   if market then
-    put("Market", "the price it has been selling at, " .. ns.Ago(at), ns.FormatMoney(market))
-    if lowest and lowest > 0 then put("Lowest", "the cheapest one listed", ns.FormatMoney(lowest), lowest < market * 0.9 and C.up or nil) end
+    put("Market", "the price it has been selling at, " .. ns.Ago(at), ns.Coins(market))
+    if lowest and lowest > 0 then put("Lowest", "the cheapest one listed", ns.Coins(lowest), lowest < market * 0.9 and C.up or nil) end
     put("Sells", ns.Pace(sold) or "", sold and (math.floor(sold + 0.5) .. " a day") or "")
     local pct, was = ns.WeekChange(id)
-    if pct then put("This week", "it was " .. ns.FormatMoney(was) .. " a week ago", (pct > 0 and "+" or "") .. pct .. "%", pct > 0 and C.up or (pct < 0 and C.down or nil)) end
+    if pct then put("This week", "it was " .. ns.Coins(was) .. " a week ago", (pct > 0 and "+" or "") .. pct .. "%", pct > 0 and C.up or (pct < 0 and C.down or nil)) end
     local _, lo, hi = ns.PriceHistory(id)
-    if lo then put("14 days", "lowest and highest daily price", ns.FormatMoney(lo) .. " to " .. ns.FormatMoney(hi)) end
+    if lo then put("14 days", "lowest and highest daily price", ns.Coins(lo) .. " to " .. ns.Coins(hi)) end
   elseif type(WowfahPrices) ~= "table" then
     put("Market", "Market prices come from the free wowfah Sync app: wowfah.com/sync", "")
   else
     put("Market", "Not in the price list for your auction house: too few are sold", "")
   end
   local vendor = ns.VendorPrice(id)
-  if vendor then put("Vendor", "what a vendor pays for one", ns.FormatMoney(vendor)) end
+  if vendor then put("Vendor", "what a vendor pays for one", ns.Coins(vendor)) end
   local label, text = ns.VerdictLine(id)
   if label then put(label, text, "") end
   local s = ns.ItemStats(id)
-  if s and s.soldQty > 0 then put("You sold", s.soldQty .. " in " .. s.nSales .. (s.nSales == 1 and " sale" or " sales"), ns.FormatMoney(s.soldGross / s.soldQty) .. " each") end
-  if s and s.boughtQty > 0 then put("You paid", s.boughtQty .. " bought", ns.FormatMoney(s.boughtGross / s.boughtQty) .. " each") end
+  if s and s.soldQty > 0 then put("You sold", s.soldQty .. " in " .. s.nSales .. (s.nSales == 1 and " sale" or " sales"), ns.Coins(s.soldGross / s.soldQty) .. " each") end
+  if s and s.boughtQty > 0 then put("You paid", s.boughtQty .. " bought", ns.Coins(s.boughtGross / s.boughtQty) .. " each") end
   local record = ns.RecordLine(id)
   if record then put("Your record", record, "") end
   local craft = ns.CraftFor and ns.CraftFor(id)
   if craft then
     put("To craft", "materials at market price" .. (craft.missing > 0 and (", " .. craft.missing .. " without a price") or ""),
-      ns.FormatMoney(craft.cost / craft.qty) .. " each", market and craft.cost / craft.qty < market and C.up or nil)
+      ns.Coins(craft.cost / craft.qty) .. " each", market and craft.cost / craft.qty < market and C.up or nil)
   end
   if paid > 0 then
     local f = ns.Flip(id, paid, count)
-    put("If you pay", ns.FormatMoney(paid) .. " each for " .. count, ns.FormatMoney(f.cost), C.down)
+    put("If you pay", ns.Coins(paid) .. " each for " .. count, ns.Coins(f.cost), C.down)
     if f.keep then
-      put("You keep", "sold at market, after the cut", ns.FormatMoney(f.keep))
-      put(f.profit >= 0 and "Profit" or "Loss", ns.FormatMoney(math.abs(f.profitEach)) .. " each", ns.FormatMoney(math.abs(f.profit)), f.profit >= 0 and C.up or C.down)
+      put("You keep", "sold at market, after the cut", ns.Coins(f.keep))
+      put(f.profit >= 0 and "Profit" or "Loss", ns.Coins(math.abs(f.profitEach)) .. " each", ns.Coins(math.abs(f.profit)), f.profit >= 0 and C.up or C.down)
     end
-    put("Break even", "the price each you must sell at", ns.FormatMoney(f.breakEven))
+    put("Break even", "the price each you must sell at", ns.Coins(f.breakEven))
   end
   if not ns.PriceHistory(id) then put("History", "The full price history is on wowfah.com", "") end
   return lines
@@ -230,7 +236,7 @@ table.insert(ns.views, { tab = "Prices", search = true, heads = { "", "", "", ""
     if r.note then return "", "", r.note, "" end
     local week = ns.WeekText((ns.WeekChange(r.id)))
     return r.from or "", r.sold > 0 and (math.floor(r.sold + 0.5) .. " a day") or "", r.name .. (week and ("   " .. week) or ""),
-      r.market and ns.FormatMoney(r.market) or "no price", ns.C.dim, r.market and ns.C.text or ns.C.dim
+      r.market and ns.Coins(r.market) or "no price", ns.C.dim, r.market and ns.C.text or ns.C.dim
   end,
   click = function(r)
     if r.card then ns.LookupSelect(nil) elseif r.id then ns.LookupSelect(r.id) end
@@ -238,4 +244,4 @@ table.insert(ns.views, { tab = "Prices", search = true, heads = { "", "", "", ""
 })
 
 ns._lookup = { state = function() return selected, query, paid, count end,
-  reset = function() selected, query, paid, count, index, indexed = nil, "", 0, 1, {}, false end }
+  reset = function() selected, query, paid, count, index, indexed, named = nil, "", 0, 1, {}, false, {} end }
