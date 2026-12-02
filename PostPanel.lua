@@ -71,8 +71,21 @@ function ns.PostRows()
   local plan = ns.BagPlan(ns.BagItems(true))
   local priced = not ns.HouseMismatch() and type(WowfahPrices) == "table" and type(WowfahPrices.p) == "table" and next(WowfahPrices.p) ~= nil
   if not priced then return ns.BagTradeable(), false, plan end
-  local rows = {}
-  for _, r in ipairs(plan.rows) do if r.act == "Auction" then rows[#rows + 1] = r end end
+  local rows, have = {}, {}
+  for _, r in ipairs(plan.rows) do if r.act == "Auction" then rows[#rows + 1] = r; have[r.id] = true end end
+  -- then what has no market price in the list (random-stat gear, things nobody is selling): still worth a look
+  local extra = {}
+  for _, it in ipairs(ns.BagItems(true)) do
+    if it.id and not it.bound and (it.quality or 0) >= 2 and not have[it.id] and not ns.SitePrice(it.id) then
+      local r = extra[it.id]
+      if not r then
+        r = { id = it.id, name = ns.ItemName and ns.ItemName(it.id) or ("item " .. it.id), qty = 0, act = "Auction", bag = it.bag, slot = it.slot, unpriced = true }
+        extra[it.id] = r
+        rows[#rows + 1] = r
+      end
+      r.qty = r.qty + (it.qty or 1)
+    end
+  end
   return rows, true, plan
 end
 
@@ -115,9 +128,13 @@ local function refresh()
       if ns.LiveKnown(r.id) then
         line.value:SetText(low and ("live " .. ns.Coins(low)) or "none listed")
         ns.Colour(line.value, ns.C.brass)
-      else
-        line.value:SetText(r.each and ns.Coins(r.each) or "")
+      elseif r.each then
+        line.value:SetText(ns.Coins(r.each))
         ns.Colour(line.value, ns.C.up)
+      else                                           -- no market price: the best guide there is, marked as one
+        local guess = ns.GuessPrice(r.id)
+        line.value:SetText(guess and ("about " .. ns.Coins(guess)) or "")
+        ns.Colour(line.value, ns.C.dim)
       end
       line.pace:SetText(r.pace or "")
       local icon = ns.RowIcon and ns.RowIcon(r)
@@ -289,7 +306,12 @@ local function sellPaint(box)
   if not w then box.keep:SetText(""); return end
   if each > 0 then
     local sum = ns.SellSum(w, qty, each, box.duration)
-    box.keep:SetText(string.format("If it sells you keep %s  (cut %s, deposit %s back)", ns.Coins(sum.keep), ns.Coins(sum.cut), ns.Coins(sum.deposit)))
+    local vendor = ns.VendorPrice(w.id)
+    if vendor and each * ns.Keep() <= vendor then
+      box.keep:SetText(string.format("|cffde644fA vendor pays %s each. At this price you keep %s each after the cut.|r", ns.Coins(vendor), ns.Coins(math.floor(each * ns.Keep()))))
+    else
+      box.keep:SetText(string.format("If it sells you keep %s  (cut %s, deposit %s back)", ns.Coins(sum.keep), ns.Coins(sum.cut), ns.Coins(sum.deposit)))
+    end
   else
     box.keep:SetText("Set a price in gold, silver and copper")
   end
@@ -316,14 +338,21 @@ local function sellFill(box, ladder, w)
     end
   end
   if #ladder.steps > #box.ladder then box.ladder[#box.ladder]:SetText(string.format("and %d more prices above", #ladder.steps - #box.ladder + 1)) end
-  local s = ns.Suggest(id, ladder)
+  local deposit = (ns.Deposits(w, 1))[ns.db.sellLength or 3] or 0
+  local s = ns.Suggest(id, ladder, deposit)
   box.can = math.max(1, ns.CanPost(w))
+  box.picks_ = ns.PricePicks(id, ladder, deposit)
+  for i, b in ipairs(box.picks or {}) do
+    local pick = box.picks_[i]
+    b.pick = pick
+    if b.SetAlpha then b:SetAlpha(pick and pick.price and 1 or 0.35) end
+  end
   local kept = tonumber(box.keepQty)
   box.qty:SetText(tostring(kept and math.max(1, math.min(kept, box.can)) or box.can))
   setPrice(box, s and s.price or 0)
   if not ns.db.sellLength then box.duration = s and s.duration or 3 end      -- a length you have chosen stays, for every item
   local notes = {}
-  if s then notes[#notes + 1] = "Price: " .. s.why .. "." end
+  if s then notes[#notes + 1] = (s.guess and "|cffd4a44cA guide, not a live price:|r " or "Price: ") .. s.why .. "." end
   if s and s.vendorBetter then notes[#notes + 1] = "|cffde644fA vendor pays " .. ns.Coins(s.vendorBetter) .. " each, more than this leaves you.|r" end
   if s and s.underMarket then notes[#notes + 1] = "|cffd4a44cThe lowest is far under the market price of " .. ns.Coins(s.underMarket) .. ". It may be worth waiting.|r" end
   box.why:SetText(table.concat(notes, " "))
@@ -479,25 +508,70 @@ function ns.BuildSell(page)
   coin("silver", 232, 30, 2, "UI-SilverIcon")
   coin("copper", 286, 30, 2, "UI-CopperIcon")
 
+  -- quick changes under the boxes: the quantity, then the price in hand up or down
+  local function small(label, x, width, onClick)
+    local b = ns.Button(box, label, width, onClick)
+    b:SetHeight(18)
+    b:SetPoint("TOPLEFT", x, -211)
+    return b
+  end
+  local function step(what)
+    return function()
+      local n = ns.QtyStep(box.qty:GetText(), box.can or 1, what)
+      box.keepQty = n
+      amount(n)
+    end
+  end
+  small("-", 8, 22, step("-")); small("+", 32, 22, step("+")); small("half", 56, 38, step("half")); small("x2", 96, 28, step("x2"))
+  local function nudge(pct, copper)
+    return function()
+      local now = priceOf(box)
+      if now < 1 then box.status:SetText("Set a price first."); return end
+      setPrice(box, ns.Nudge(now, pct, copper))
+      box.status:SetText("")
+      if box.want then box.want.confirming = nil end
+      pcall(sellPaint, box)
+    end
+  end
+  local moves = { { "-10%", -10 }, { "-5%", -5 }, { "-1c", 0, -1 }, { "+1c", 0, 1 }, { "+5%", 5 }, { "+10%", 10 } }
+  for i, m in ipairs(moves) do small(m[1], 150 + (i - 1) * 46, 44, nudge(m[2], m[3])) end
+  -- the named prices: the short game on the left, the long one on the right
+  box.picks = {}
+  for i, label in ipairs({ "Sell fast", "Undercut", "Match", "Market", "Hold out" }) do
+    local b
+    b = ns.Button(box, label, 90, function()
+      local pick = b.pick
+      if not (pick and pick.price) then box.status:SetText("There is nothing to work that price from for this item."); return end
+      setPrice(box, pick.price)
+      box.why:SetText(pick.label .. ": " .. pick.why .. ".")
+      box.status:SetText("")
+      if box.want then box.want.confirming = nil end
+      pcall(sellPaint, box)
+    end)
+    b:SetHeight(20)
+    b:SetPoint("TOPLEFT", 8 + (i - 1) * 94, -235)
+    box.picks[i] = b
+  end
+
   box.lengths = {}
   for d = 1, 3 do
     local b = ns.Button(box, LENGTH[d], 148, function() box.duration, ns.db.sellLength = d, d; if box.want then box.want.confirming = nil end; pcall(sellPaint, box) end)
-    b:SetPoint("TOPLEFT", 8 + (d - 1) * 154, -216)
+    b:SetPoint("TOPLEFT", 8 + (d - 1) * 154, -262)
     b:SetScript("OnEnter", function() end)             -- no hover mark: the border only ever shows which one is chosen
     b:SetScript("OnLeave", function() end)
     box.lengths[d] = b
   end
   box.keep = ns.Text(box, "small")
-  box.keep:SetPoint("TOPLEFT", 8, -250)
+  box.keep:SetPoint("TOPLEFT", 8, -294)
   box.why = ns.Text(box, "small", C.dim)
-  box.why:SetPoint("TOPLEFT", 8, -268)
+  box.why:SetPoint("TOPLEFT", 8, -312)
   box.why:SetWidth(470)
   box.why:SetWordWrap(true)
   -- your own record with the item, as the tooltip has it
   box.own = {}
-  for i = 1, 4 do
+  for i = 1, 2 do
     box.own[i] = ns.Text(box, "small", C.dim)
-    box.own[i]:SetPoint("TOPLEFT", 8, -300 - i * 15)
+    box.own[i]:SetPoint("TOPLEFT", 8, -344 - i * 15)
     box.own[i]:SetWidth(470)
     box.own[i]:SetWordWrap(false)
   end

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.0
+
+- New: **a price when nothing is listed**. The Sell page used to leave the price empty for an item nobody is selling,
+  and random-stat gear never had a figure at all. It now fills in the best guide there is and says where it came
+  from: what the item last went for on your auction house, your own last sale, the lowest you last saw, what similar
+  items go for, and last of all a floor over the vendor price. A guide is marked as a guide, and is never less than
+  beats the vendor. The first and fourth need the wowfah Sync app's newest build.
+- New: **quick prices** on the Sell page. Sell fast, Undercut, Match, Market and Hold out set the price for the short
+  game or the long one, each with its reason. Six small buttons move the price in hand by 10%, 5% or a copper.
+- New: **quick quantities**: less, more, half and double beside 1 and All.
+- Better: the Sell list also shows uncommon or better things in your bags that have no market price, with "about"
+  and a guide where there is one.
+- Better: a red line when the price you set leaves less than a vendor pays.
+
 ## 1.0.0
 
 The first full version. The wowfah tab at the auction house now does the whole job: Sell, Buy, Lists, My auctions and

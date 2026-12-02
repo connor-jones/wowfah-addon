@@ -1600,5 +1600,65 @@ do
   C_Timer.After = realAfter
 end
 
+-- ---- 1.1.0: a price when nothing is listed, and quick prices and quantities ----
+do
+  local kept, oldVendor, oldStats, oldMemory = WowfahPrices, ns.VendorPrice, ns.ItemStats, ns.Memory
+  local vendor, stats, memory = {}, {}, {}
+  ns.VendorPrice = function(id) return vendor[id] end
+  ns.ItemStats = function(id) return stats[id] end
+  ns.Memory = function(id) return memory[id] or {} end
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 30, 500 } },
+    g = { [15210] = { 42000, 1, 6 }, [15211] = { 30000, 2, 0 }, [15212] = { 30000, 2, 0 } } }
+  local empty = ns.Ladder({})
+  check("guide price: what it last went for here", table.concat({ ns.GuidePrice(15210) }, " "), "42000 1 6")
+  check("guide price: none for an item not in it", ns.GuidePrice(4306), nil)
+  local s = ns.Suggest(15210, empty)
+  check("nothing listed: the last recorded price here comes first", s.price .. " " .. s.source .. " " .. tostring(s.guess) .. " " .. s.duration, "42000 recorded true 3")
+  check("and says where it is from", s.why, "nothing is listed. It last went for about 4g 20s 0c on this auction house, 6 days ago")
+  stats[15211] = { lastSale = 25000.4, lastSaleAt = time() - 3 * 86400 }
+  check("your own last sale beats a figure from similar items", ns.Suggest(15211, empty).price .. " " .. ns.Suggest(15211, empty).source, "25000 sold")
+  stats[15211] = nil
+  memory[15211] = { { t = time() - 7200, p = 27000 } }
+  check("then the lowest you last saw", ns.Suggest(15211, empty).price .. " " .. ns.Suggest(15211, empty).source, "27000 seen")
+  memory[15211] = nil
+  check("then similar items on this house", ns.Suggest(15211, empty).price .. " " .. ns.Suggest(15211, empty).source, "30000 similar")
+  vendor[15213] = 950
+  local f = ns.Suggest(15213, empty, 50)
+  local floor = math.ceil((950 + 50) / 0.95) + 1
+  check("last of all a floor over the vendor, called a floor", f.price .. " " .. f.source .. " " .. tostring(f.why:match("a floor, not a market price") ~= nil), math.ceil(floor * 1.5) .. " floor true")
+  check("vendor floor: beats the vendor after the cut and a lost deposit", ns.VendorFloor(15213, 50) .. " " .. tostring(ns.VendorFloor(15213, 50) * 0.95 - 50 > 950), floor .. " true")
+  check("nothing at all to go on: no figure is invented", ns.Suggest(15299, empty), nil)
+  vendor[15212] = 40000
+  local r = ns.Suggest(15212, empty, 100)
+  check("a guide under the vendor is raised to beat it", r.price .. " " .. tostring(r.raised), (math.ceil(40100 / 0.95) + 1) .. " true")
+  local L = ns.Ladder({ { price = 480, qty = 5 } })
+  check("a live listing still decides when there is one", ns.Suggest(15210, L).price .. " " .. tostring(ns.Suggest(15210, L).guess), "479 nil")
+  WowfahPrices.house = "EU Normal Alliance"
+  check("guide price: not from another auction house's list", ns.GuidePrice(15210), nil)
+  WowfahPrices.house = "EU PvP Horde"
+  WowfahPrices.at = time() - 40 * 3600
+  check("guide price: not from a stale list", ns.GuidePrice(15210), nil)
+  WowfahPrices.at = time() - 600
+
+  -- quick prices
+  local wall = ns.Ladder({ { price = 400, qty = 5 }, { price = 410, qty = 2 }, { price = 430, qty = 1, mine = true }, { price = 520, qty = 60 }, { price = 900, qty = 3 } })
+  local picks = {}
+  for _, p in ipairs(ns.PricePicks(4306, wall)) do picks[p.key] = p.price end
+  check("picks: sell fast, undercut, match, market", picks.fast .. " " .. picks.undercut .. " " .. picks.match .. " " .. picks.market, "380 399 400 520")
+  check("picks: hold out goes just under the next real step up", picks.hold, 519)
+  picks = {}
+  for _, p in ipairs(ns.PricePicks(15210, empty)) do picks[p.key] = p.price or "none" end
+  check("picks with nothing listed: worked from the guide", picks.fast .. " " .. picks.undercut .. " " .. picks.match .. " " .. picks.market .. " " .. picks.hold, "37800 none none 42000 46200")
+  picks = {}
+  for _, p in ipairs(ns.PricePicks(15299, empty)) do picks[#picks + 1] = tostring(p.price) end
+  check("picks with nothing to go on: none has a price", table.concat(picks, " "), "nil nil nil nil nil")
+  check("nudge: by a share", ns.Nudge(1000, -10) .. " " .. ns.Nudge(1000, 5), "900 1050")
+  check("nudge: by a copper", ns.Nudge(1000, 0, -1) .. " " .. ns.Nudge(1000, 0, 1), "999 1001")
+  check("nudge: a small price still moves, and never under one copper", ns.Nudge(4, 5) .. " " .. ns.Nudge(4, -5) .. " " .. ns.Nudge(1, -10), "5 3 1")
+  check("quantity: less, more, half, double", ns.QtyStep(7, 20, "-") .. " " .. ns.QtyStep(7, 20, "+") .. " " .. ns.QtyStep(7, 20, "half") .. " " .. ns.QtyStep(7, 20, "x2"), "6 8 4 14")
+  check("quantity: kept between one and what can be posted", ns.QtyStep(1, 20, "-") .. " " .. ns.QtyStep(20, 20, "+") .. " " .. ns.QtyStep(15, 20, "x2") .. " " .. ns.QtyStep(1, 20, "half") .. " " .. ns.QtyStep(3, 20, "all"), "1 20 20 1 20")
+  ns.VendorPrice, ns.ItemStats, ns.Memory, WowfahPrices = oldVendor, oldStats, oldMemory, kept
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

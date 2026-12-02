@@ -26,7 +26,9 @@ Without the app, tooltips still show your own sale and purchase prices and the l
 A tab at the bottom of the auction house window, beside the game's own, with five pages:
 
 - **Sell:** your bags, best sellers first. Pick an item and the price to beat, the quantity and the length are filled
-  in from the live listings, with what you keep after the cut and the deposit. One press posts it.
+  in from the live listings, with what you keep after the cut and the deposit. One press posts it. When nothing is
+  listed it fills in a guide price and says where it is from. Quick buttons set the price for a fast sale or a long
+  one, move it up or down, and halve or double the quantity.
 - **Buy:** type a name and the matches show their lowest live price. An open item says whether today is cheap or
   dear against the market price, what any quantity would cost, and has quick picks (all under market, the cheapest
   price only, everything up to a price you type). Its listings are read again every ten seconds, and there is a

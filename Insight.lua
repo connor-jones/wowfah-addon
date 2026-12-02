@@ -99,6 +99,18 @@ function ns.SitePrice(itemID)
   return nil
 end
 
+-- A guide price from the Sync list for an item with no market price there: what it last went for on this auction
+-- house, or what similar items go for. -> price, kind (1 last recorded here, 2 similar items here), days since seen
+function ns.GuidePrice(itemID)
+  local t = WowfahPrices
+  if type(t) ~= "table" or type(t.g) ~= "table" or type(t.at) ~= "number" then return nil end
+  if time() - t.at > 36 * 3600 then return nil end
+  if ns.HouseMismatch and ns.HouseMismatch() then return nil end
+  local g = t.g[itemID]
+  if type(g) == "table" and type(g[1]) == "number" and g[1] > 0 then return g[1], g[2] == 2 and 2 or 1, tonumber(g[3]) end
+  return nil
+end
+
 -- what a vendor pays for one, or nil
 function ns.VendorPrice(itemID)
   local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo

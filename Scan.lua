@@ -100,9 +100,47 @@ function ns.Ladder(rows)
   return out
 end
 
+-- ---- a price when nothing is listed ----
+-- the lowest price at which the auction house leaves more than a vendor would, after the cut and one lost deposit
+function ns.VendorFloor(id, deposit)
+  local vendor = ns.VendorPrice(id)
+  if not vendor then return nil end
+  return math.ceil((vendor + (tonumber(deposit) or 0)) / ns.Keep()) + 1
+end
+
+local function daysText(days)
+  days = tonumber(days)
+  if not days then return "" end
+  if days <= 0 then return ", today" end
+  return days == 1 and ", yesterday" or (", " .. days .. " days ago")
+end
+
+-- With no listing and no market price: the best figure there is, and where it came from.
+-- -> price (each), why (a sentence fragment), source ("recorded", "sold", "seen", "similar", "floor"); or nil
+function ns.GuessPrice(id, deposit)
+  local guide, kind, days = ns.GuidePrice(id)
+  if guide and kind == 1 then return guide, "nothing is listed. It last went for about " .. ns.Coins(guide) .. " on this auction house" .. daysText(days), "recorded" end
+  local st = ns.ItemStats and ns.ItemStats(id)
+  if st and st.lastSale and st.lastSale > 0 then
+    local each = math.floor(st.lastSale + 0.5)
+    return each, "nothing is listed. You last sold one for " .. ns.Coins(each) .. (st.lastSaleAt and (", " .. ns.Ago(st.lastSaleAt)) or ""), "sold"
+  end
+  local points = ns.Memory(id)
+  local last = points[#points]
+  if last and last.p > 0 then return last.p, "nothing is listed. The lowest you last saw was " .. ns.Coins(last.p) .. ", " .. ns.Ago(last.t), "seen" end
+  if guide then return guide, "nothing like it is on record. Similar items here go for about " .. ns.Coins(guide), "similar" end
+  local floor = ns.VendorFloor(id, deposit)
+  if floor then
+    local each = math.ceil(floor * 1.5)
+    return each, "there is no price on record for it. This is a floor, not a market price: half as much again as a vendor leaves you", "floor"
+  end
+  return nil
+end
+
 -- ---- what to ask and for how long ----
--- -> { price (each), why, duration (1 short, 2 medium, 3 long), vendorBetter, underMarket } or nil with nothing to go on
-function ns.Suggest(id, ladder)
+-- -> { price (each), why, duration (1 short, 2 medium, 3 long), vendorBetter, underMarket, guess (true when the price
+--      is not from live listings or the market price) } or nil with nothing to go on
+function ns.Suggest(id, ladder, deposit)
   local market, _, _, sold = ns.SitePrice(id)
   local s = { duration = ((sold or 0) >= 20) and 2 or 3 }
   local base = ladder and ladder.base
@@ -116,12 +154,64 @@ function ns.Suggest(id, ladder)
   elseif market then
     s.price, s.why = market, "the market price: nothing is listed right now"
   else
-    return nil
+    local price, why, source = ns.GuessPrice(id, deposit)
+    if not price then return nil end
+    s.price, s.why, s.guess, s.source, s.duration = price, why, true, source, 3
+  end
+  if not base then                       -- with nothing listed there is nobody to undercut: never ask less than beats the vendor
+    local floor = ns.VendorFloor(id, deposit)
+    if floor and s.price < floor then s.price, s.why, s.raised = floor, s.why .. ". Raised to " .. ns.Coins(floor) .. ", the least that beats the vendor", true end
   end
   local vendor = ns.VendorPrice(id)
   if vendor and s.price * ns.Keep() <= vendor then s.vendorBetter = vendor end
   if market and s.price < market * 0.6 then s.underMarket = market end
   return s
+end
+
+-- ---- quick prices: the short game and the long one ----
+-- -> { { key, label, price, why } } in the order the buttons stand; price is nil when there is nothing to work it from
+function ns.PricePicks(id, ladder, deposit)
+  local market = ns.SitePrice(id)
+  local ref = market
+  if not ref then ref = (ns.GuessPrice(id, deposit)) end
+  local low = ladder and ladder.other and ladder.other.price or nil
+  local picks = {}
+  local function add(key, label, price, why) picks[#picks + 1] = { key = key, label = label, price = price and math.max(1, math.floor(price + 0.5)) or nil, why = why } end
+  if low then add("fast", "Sell fast", low * 0.95, "5% under the lowest listed, to be first for a while")
+  else add("fast", "Sell fast", ref and ref * 0.9, "10% under the going price: nothing is listed to undercut") end
+  add("undercut", "Undercut", low and low - 1, "one copper under the lowest listed")
+  add("match", "Match", low, "the lowest price itself: yours sells after the ones already there")
+  add("market", "Market", ref, market and "the market price" or "the best guide there is for this item")
+  -- the long game: just under the next real step up, where the cheap stock runs out
+  local wall
+  if low then
+    for _, step in ipairs(ladder.steps) do
+      if not step.mine and step.price >= low * 1.1 and step.qty >= math.max(1, (ladder.total or 0) * 0.1) then wall = step; break end
+    end
+  end
+  if wall then add("hold", "Hold out", wall.price - 1, "just under the next step up at " .. ns.Coins(wall.price) .. ": it sells when the cheaper ones have gone")
+  elseif low and market and market > low * 1.1 then add("hold", "Hold out", market, "the market price, well over today's lowest: it sells when the price comes back")
+  elseif not low and ref then add("hold", "Hold out", ref * 1.1, "10% over the going price, for a buyer who needs it")
+  else add("hold", "Hold out", nil) end
+  return picks
+end
+
+-- move a price by a share of itself or by coppers, never under one copper
+function ns.Nudge(price, pct, copper)
+  price = tonumber(price) or 0
+  local moved = price + price * (tonumber(pct) or 0) / 100 + (tonumber(copper) or 0)
+  if pct and pct ~= 0 and math.floor(moved + 0.5) == price then moved = price + (pct > 0 and 1 or -1) end      -- a small price still moves
+  return math.max(1, math.floor(moved + 0.5))
+end
+
+-- move a quantity: "-", "+", "half", "x2", "1", "all"; kept between one and what can be posted
+function ns.QtyStep(now, can, what)
+  now, can = math.max(1, math.floor(tonumber(now) or 1)), math.max(1, math.floor(tonumber(can) or 1))
+  local n = now
+  if what == "-" then n = now - 1 elseif what == "+" then n = now + 1
+  elseif what == "half" then n = math.ceil(now / 2) elseif what == "x2" then n = now * 2
+  elseif what == "1" then n = 1 elseif what == "all" then n = can end
+  return math.max(1, math.min(can, n))
 end
 
 -- ---- asking the game ----
