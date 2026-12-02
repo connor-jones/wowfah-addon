@@ -46,5 +46,16 @@ if [ -d ../web/static ] && [ -z "${WOWFAH_NO_PUBLISH:-}" ]; then
   cp "dist/wowfah-ledger-$V.zip" "$WEB/wowfah-ledger-$V.zip"
   cp "dist/wowfah-ledger-$V.zip" "$WEB/WowfahLedger.zip"      # the stable address the site links to
   echo "$V" > "$WEB/version.txt"
+  # Sign the download. The Sync app installs the addon only when this signature matches, and the key that makes it
+  # is kept on this computer, never on the website's server. No key, no publish: an unsigned zip would be refused.
+  KEY="${WOWFAH_ADDON_KEY:-$HOME/.config/wowfah/addon-signing.pem}"
+  SSL="${WOWFAH_OPENSSL:-/opt/homebrew/opt/openssl@3/bin/openssl}"
+  [ -f "$KEY" ] || { echo "no signing key at $KEY: the website copy was not signed. Do not release it."; exit 1; }
+  "$SSL" pkeyutl -sign -inkey "$KEY" -rawin -in "$WEB/WowfahLedger.zip" | base64 > "$WEB/WowfahLedger.zip.sig"
+  "$SSL" pkey -in "$KEY" -pubout -out "$WEB/.pub.pem"
+  base64 -d < "$WEB/WowfahLedger.zip.sig" > "$WEB/.sig.bin"
+  "$SSL" pkeyutl -verify -pubin -inkey "$WEB/.pub.pem" -rawin -in "$WEB/WowfahLedger.zip" -sigfile "$WEB/.sig.bin" >/dev/null \
+    || { rm -f "$WEB/.pub.pem" "$WEB/.sig.bin"; echo "the signature just made does not check out"; exit 1; }
+  rm -f "$WEB/.pub.pem" "$WEB/.sig.bin"
 fi
 echo "built dist/WowfahLedger-$V.zip ($(du -h "dist/WowfahLedger-$V.zip" | cut -f1)) and dist/wowfah-ledger-$V.zip ($(du -h "dist/wowfah-ledger-$V.zip" | cut -f1))"
