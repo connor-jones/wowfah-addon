@@ -898,18 +898,13 @@ local pp = WowfahLedgerDB.postPanel
 check("the posting list is on at the auction house", pp, true)
 check("clicking a line puts the item in the sell box", ns._offer(planNow.rows[1]) and (offered.bag .. ":" .. offered.slot), "0:1")
 check("no bag slot, nothing offered", ns._offer({ id = 1 }), false)
--- ---- the tab under the auction house: closing the list never loses it ----
-local ahTab = ns._postTab()
-check("a tab is made under the auction house", ahTab ~= nil, true)
-check("the tab says how many things are worth posting", ahTab.label.text, "wowfah: 2 to post")
+-- ---- without the tab library the list is a panel beside the auction house, closed with x and reopened by command ----
+check("no tab library: the list is a side panel", ns._postTabbed(), false)
 ns.ShowPostPanel(false)
-check("the list can be closed", WowfahLedgerDB.postPanel, false)
-ahTab.onOnClick(ahTab)
-check("and the tab opens it again", WowfahLedgerDB.postPanel, true)
-ns.ShowPostPanel(false)
-fire("AUCTION_HOUSE_SHOW")
-check("a closed list stays closed on the next visit, with its tab still there", tostring(WowfahLedgerDB.postPanel) .. " " .. tostring(ns._postTab() == ahTab), "false true")
+check("the side panel can be closed", WowfahLedgerDB.postPanel, false)
 ns.ShowPostPanel(true)
+check("and opened again", WowfahLedgerDB.postPanel, true)
+check("how many things are worth posting", ns.PostCount(), 2)
 
 -- ---- the bank: remembered from the last time it was open ----
 Enum.BankType = { Character = 0, Account = 2 }
@@ -1077,6 +1072,32 @@ WowfahLedgerDB.goal = nil
 local t = { 1, 2, 3, 4, 5, 6, 7 }
 ns.Trim(t, 3)
 check("trim keeps the newest", table.concat(t, ","), "5,6,7")
+
+-- ---- with the tab library: a real auction house tab, whose page is the posting list ----
+do
+  local made, selected = {}, nil
+  local lib = { DoesIDExist = function(_, id) return made[id] ~= nil end,
+    CreateTab = function(_, id, page, text, header) made[id] = { page = page, text = text, header = header } end,
+    SetSelected = function(_, id) selected = id; made[id].page:Show() end }
+  LibStub = function(name, silent) if name == "LibAHTab-1-0" then return lib end end
+  local ns3 = {}
+  for file in toc:gmatch("\n([%w_]+%.lua)") do assert(loadfile(file))("WowfahLedger", ns3) end
+  ns3.frame.onOnEvent(ns3.frame, "ADDON_LOADED", "WowfahLedger")
+  ns3.frame.onOnEvent(ns3.frame, "PLAYER_LOGIN")
+  AuctionHouseFrame = frame()
+  ns3.frame.onOnEvent(ns3.frame, "AUCTION_HOUSE_SHOW")
+  local tab = made.WowfahLedger
+  check("tab library: a tab called wowfah is made", tab and tab.text, "wowfah")
+  check("tab library: the list is its page, not a side panel", ns3._postTabbed(), true)
+  ns3.frame.onOnEvent(ns3.frame, "AUCTION_HOUSE_SHOW")
+  local n = 0
+  for _ in pairs(made) do n = n + 1 end
+  check("tab library: made once however often the auction house opens", n, 1)
+  ns3.ShowPostPanel(true)
+  check("tab library: asking for the list opens the tab", selected, "WowfahLedger")
+  check("tab library: the page shows what came back unsold", tab.page.side ~= nil and tab.page.side[1].text ~= nil, true)
+  LibStub = nil
+end
 
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

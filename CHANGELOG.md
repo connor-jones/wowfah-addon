@@ -2,8 +2,9 @@
 
 ## 0.14.0
 
-- New: a **wowfah tab under the auction house**. It is always there while the auction house is open and shows how many
-  things are worth posting. Click it to open or close the posting list, so a closed list can never be lost.
+- New: a **wowfah tab on the auction house**, beside Buy, Sell and Auctions and built from the game's own tab, the way
+  Auctionator adds its tabs (it uses the same library, LibAHTab by plusmouse, MIT licence). Its page lists what in your
+  bags is worth posting, with what came back unsold and what to do about each. It cannot be closed and lost.
 - New: **your bank in the Bags tab**. Open your bank once and the addon remembers what in it can be traded, for this
   character and the account bank. The Bags tab lists it under your bags with what each thing would leave you, and the
   posting list says how much more is waiting in the bank. Nothing is moved for you and bank contents are not uploaded.
