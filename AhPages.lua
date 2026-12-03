@@ -110,6 +110,7 @@ local function overlay(page, plain)
   for i = 1, ROWS do
     local y = -52 - (i - 1) * 24
     local row = CreateFrame("Button", nil, f)
+    ns.RowLine(row)
     row:SetPoint("TOPLEFT", 6, y)
     row:SetPoint("TOPRIGHT", -6, y)
     row:SetHeight(22)

@@ -170,6 +170,7 @@ function ns.BuildBuy(page, overlay)
   f.found = {}
   for i = 1, SEARCH_ROWS do
     local row = CreateFrame("Button", nil, f)
+    ns.RowLine(row)
     row:SetSize(250, 24)
     row:SetPoint("TOPLEFT", 8, -66 - (i - 1) * 26)
     ns.Flat(row, C.panel, C.line)
@@ -258,7 +259,12 @@ function ns.BuildBuy(page, overlay)
   card.verdict:SetPoint("TOPLEFT", 8, -44)
   local head = ns.Text(card, "label")
   head:SetPoint("TOPLEFT", 8, -66)
-  head:SetText("LISTED NOW, CHEAPEST FIRST")
+  head:SetText("LISTED NOW")
+  card.all = ns.Button(card, "All listings", 86, function()
+    if card.id then ns.ToggleListings(card, card.name or ns.ItemName(card.id), card.ladder_) end
+  end)
+  card.all:SetHeight(18)
+  card.all:SetPoint("TOPLEFT", 96, -62)
   card.ladder = {}
   for i = 1, 6 do
     card.ladder[i] = ns.Text(card, "small")
@@ -448,6 +454,7 @@ function ns.BuildBuy(page, overlay)
     card.quiet, card.low, card.at = nil, lowNow, time()
     card.key = b and b.key or card.key
     card.ladder_ = ladder
+    ns.UpdateListings(card, card.name or (card.id and ns.ItemName(card.id)), ladder)
     card.single = b and b.commodity == false
     for i = 1, #card.ladder do
       local step = ladder.steps[i]
@@ -540,6 +547,7 @@ function ns.BuildBuy(page, overlay)
   function f.Pick(id, name, need, fromList)
     ns.BuyCancel()
     card.id, card.name, card.need, card.fromList, card.ladder_, card.single = id, name or ns.ItemName(id), need, fromList, nil, nil
+    ns.UpdateListings(card, card.name, nil)                 -- another item: the open table empties until its listings arrive
     card.at, card.low, card.key, card.asking, card.note, card.quiet = nil, nil, nil, nil, nil, nil
     card.checked:SetText("")
     for _, e in pairs(card.coins) do e:SetText("") end

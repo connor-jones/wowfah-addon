@@ -51,6 +51,17 @@ function ns.Rule(f, y, inset)
   return t
 end
 
+-- a faint line along the bottom of a list row, so long lists read as rows
+function ns.RowLine(row)
+  local t = row:CreateTexture(nil, "BORDER")
+  t:SetColorTexture(C.line[1], C.line[2], C.line[3], 0.7)
+  t:SetPoint("BOTTOMLEFT", 0, 0)
+  t:SetPoint("BOTTOMRIGHT", 0, 0)
+  thin(t, true)
+  row.rowLine = t
+  return t
+end
+
 local FONT = { title = "GameFontNormalLarge", big = "GameFontNormalLarge", body = "GameFontHighlight",
   small = "GameFontHighlightSmall", label = "GameFontNormalSmall", number = "NumberFontNormal" }
 

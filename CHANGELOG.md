@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0
+
+- New: **sold to a vendor**. Things you bought on the auction house and then sold to a vendor used to stay under
+  Holding for good, because the ledger only noticed an item leave when it sold at auction. The addon now sees them go
+  at the vendor window, takes them off Holding and counts what the vendor paid in your profit. Only items the ledger
+  says you bought and still hold are watched. Needs nothing from you.
+- New: for what was vendored before this version, the Holding list says how many of a row are not in your bags.
+  Shift-click the row to mark those as sold to a vendor.
+- New: **All listings**. A button on the Sell and Buy pages opens every price for the item in a table beside the
+  auction house window: price each, quantity, how many you would hold by that price and what they would cost.
+  It follows the page as the listings are read again. Scroll for more.
+- Better: a line under each row of the lists on the wowfah tab, and lines between the columns of the new table.
+
 ## 1.2.0
 
 - New: **scan by itself**. A tick box on the Deals page, off unless you tick it. With it on, the auction house is

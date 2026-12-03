@@ -12,6 +12,8 @@ for your own auction house about every half hour. Type `/reload` to load the new
 - **Tooltips:** market price, lowest listing, roughly how many sell a day and the sell-through (the share that
   sells, once the auction house has been scanned or looked at), with "Vendor pays more" when a vendor
   beats the auction house after its cut.
+- **Vendor flips:** something bought on the auction house and sold to a vendor leaves your Holding list and
+  counts in your profit, without you doing anything.
 - **When you post:** the same figures beside the price box, next to what you sold and paid before.
 - **Deals** view in the ledger window: listings well under the market price on items that sell every day.
 - `/wowfah bags` adds up what your bags would fetch and lists what is better sold to a vendor.

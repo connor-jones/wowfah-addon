@@ -77,8 +77,9 @@ end
 -- what you made on each one you bought and sold again, after the cut
 function ns.ProfitEach(itemID)
   local s = ns.ItemStats(itemID)
-  if not (s and s.soldQty > 0 and s.boughtQty > 0) then return nil end
-  return (s.soldGross - (s.soldCut or 0)) / s.soldQty - s.boughtGross / s.boughtQty
+  local out = s and (s.soldQty + (s.vendQty or 0)) or 0          -- sold at auction, or to a vendor
+  if not (s and out > 0 and s.boughtQty > 0) then return nil end
+  return (s.soldGross - (s.soldCut or 0) + (s.vendGross or 0)) / out - s.boughtGross / s.boughtQty
 end
 
 local function itemName(id)

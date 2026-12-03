@@ -1731,5 +1731,77 @@ do
   C_Timer.After = realAfter
 end
 
+-- ---- bought on the auction house, sold to a vendor ----
+do
+  local oldSlots, oldInfo, oldVendor, oldShift = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, ns.VendorPrice, IsShiftKeyDown
+  local bag = { { itemID = 8153, stackCount = 10 }, { itemID = 8153, stackCount = 6 }, { itemID = 2318, stackCount = 40 } }
+  C_Container.GetContainerNumSlots = function(b) return b == 0 and #bag or 0 end
+  C_Container.GetContainerItemInfo = function(_, slot) return bag[slot] end
+  ns.VendorPrice = function(id) return ({ [8153] = 250, [2318] = 15 })[id] end
+  local function holding(id) for _, h in ipairs(ns.Holding(false)) do if h.id == id then return h end end end
+  local function events(kind, id) local n = 0; for _, e in ipairs(ns.Events()) do if e.kind == kind and e.id == id then n = n + 1 end end return n end
+  ns.AddEvent("purchase", 8153, "Wildvine", 20, 4000, 0, 0, 4000, 991001)
+  check("vendor: bought and not sold is held", holding(8153).qty, 20)
+  local before = ns.OwnSellThrough(8153)
+  fire("MERCHANT_SHOW")
+  bag[2] = nil                                     -- six sold to the vendor
+  bag[3].stackCount = 10                           -- and thirty of something never bought at auction
+  fire("MERCHANT_CLOSED")
+  check("vendor: what left the bags at a vendor is recorded", events("vendor", 8153), 1)
+  check("vendor: and no longer held", holding(8153).qty, 14)
+  check("vendor: nothing is recorded for things not bought at auction", events("vendor", 2318), 0)
+  local last = ns.Recent(1)[1]
+  check("vendor: at the vendor's price, with no cut", last.kind .. " " .. last.qty .. " " .. last.gross .. " " .. last.cut, "vendor 6 1500 0")
+  check("vendor: it is not an auction sale", tostring(ns.ItemStats(8153).soldQty) .. " " .. tostring(ns.OwnSellThrough(8153) == before), "0 true")
+  check("vendor: the profit on each counts what the vendor paid", ns.ProfitEach(8153), 250 - 200)
+  local sum
+  for _, it in ipairs(ns.ByItem(0)) do if it.id == 8153 then sum = it end end
+  check("vendor: and so does the item's profit", sum.profit, 1500 - 4000)
+  fire("MERCHANT_SHOW")
+  bag[1].stackCount = 4                            -- sold six more
+  bag[1].stackCount = 10                           -- and bought them back before leaving
+  fire("MERCHANT_CLOSED")
+  check("vendor: sold and bought back comes to nothing", events("vendor", 8153), 1)
+  fire("MERCHANT_CLOSED")
+  check("vendor: a second close changes nothing", events("vendor", 8153), 1)
+  check("vendor: the list says how many are not in the bags", ns.HoldingMissing(holding(8153)), 4)
+  check("vendor: never more than is held", (ns.RecordVendor(8153, 500)), 14)
+  check("vendor: then nothing is left to hold", holding(8153), nil)
+  check("vendor: and nothing more can be marked", (ns.RecordVendor(8153, 1)), 0)
+  local carried = false
+  for _, l in ipairs(ns.BuildLines()) do if l:find("^E|vendor|") and l:find("|8153|", 1, true) then carried = true end end
+  check("vendor: the export carries the rows", carried, true)
+  C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, ns.VendorPrice, IsShiftKeyDown = oldSlots, oldInfo, oldVendor, oldShift
+end
+
+-- ---- every listing of an item, in a table of its own ----
+do
+  local L = ns.Ladder({ { price = 120, qty = 5 }, { price = 100, qty = 10 }, { price = 110, qty = 3, mine = true }, { price = 150, qty = 2 } })
+  local rows = ns.ListingRows(L)
+  check("listings: one row a price, cheapest first", #rows .. " " .. rows[1].price .. " " .. rows[4].price, "4 100 150")
+  check("listings: how many you would hold by each price", rows[1].upTo .. " " .. rows[3].upTo .. " " .. rows[4].upTo, "10 15 17")
+  check("listings: and what that costs", rows[1].cost .. " " .. rows[3].cost .. " " .. rows[4].cost, "1000 1600 1900")
+  check("listings: your own are marked and not counted", tostring(rows[2].mine) .. " " .. rows[2].upTo, "true 10")
+  check("listings: nothing listed is an empty table", #ns.ListingRows(nil), 0)
+  local owner = CreateFrame("Frame")
+  check("listings: the table opens for the page that asked", ns.ShowListings(owner, "Silk Cloth", L), true)
+  local panel = ns._listings.panel()
+  check("listings: it is shown with a row for each price", tostring(panel:IsShown()) .. " " .. #panel.data, "true 4")
+  ns.UpdateListings(owner, "Silk Cloth", ns.Ladder({ { price = 90, qty = 1 } }))
+  check("listings: it follows the page when the listings are read again", #panel.data .. " " .. panel.data[1].price, "1 90")
+  ns.UpdateListings(CreateFrame("Frame"), "Other", L)
+  check("listings: another page does not write over it", #panel.data, 1)
+  local many = {}
+  for i = 1, 40 do many[i] = { price = 100 + i, qty = 1 } end
+  ns.UpdateListings(owner, "Silk Cloth", ns.Ladder(many))
+  panel.top = 999; ns._listings.paint()
+  check("listings: scrolling stops at the last page", panel.top, 40 - ns._listings.ROWS)
+  check("listings: pressing the button again closes it", ns.ToggleListings(owner, "Silk Cloth", L), false)
+  check("listings: closed", panel:IsShown(), false)
+  ns.ShowListings(owner, "Silk Cloth", L)
+  fire("AUCTION_HOUSE_CLOSED")
+  check("listings: it goes when the auction house closes", panel:IsShown(), false)
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

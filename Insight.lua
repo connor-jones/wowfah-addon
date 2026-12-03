@@ -15,12 +15,12 @@ local function build()
   local map = {}
   for i = 1, #all do
     local e = all[i]
-    local traded = (e.kind == "sale" or e.kind == "purchase") and e.gross > 0
+    local traded = ((e.kind == "sale" or e.kind == "purchase") and e.gross > 0) or e.kind == "vendor"
     local posting = e.kind == "posted" or e.kind == "expired" or e.kind == "cancelled"
     if e.id > 0 and e.qty > 0 and (traded or posting) then
       local s = map[e.id]
       if not s then
-        s = { soldQty = 0, soldGross = 0, soldCut = 0, nSales = 0, boughtQty = 0, boughtGross = 0, nPosted = 0, nFailed = 0, backQty = 0, lost = 0, name = e.name }
+        s = { soldQty = 0, soldGross = 0, soldCut = 0, nSales = 0, boughtQty = 0, boughtGross = 0, nPosted = 0, nFailed = 0, backQty = 0, lost = 0, vendQty = 0, vendGross = 0, name = e.name }
         map[e.id] = s
       end
       if s.name == "" then s.name = e.name end
@@ -30,6 +30,8 @@ local function build()
       elseif e.kind == "purchase" then
         s.boughtQty, s.boughtGross = s.boughtQty + e.qty, s.boughtGross + e.gross
         s.lastBuy, s.lastBuyAt = e.gross / e.qty, e.ts
+      elseif e.kind == "vendor" then
+        s.vendQty, s.vendGross = s.vendQty + e.qty, s.vendGross + e.gross
       elseif e.kind == "posted" then
         s.nPosted = s.nPosted + 1
       else                                    -- came back unsold: the deposit went with it
@@ -155,7 +157,7 @@ function ns.Holding(char)
   if char == nil and ns.onlyThisCharacter then char = ns.charKey end
   local map, list = {}, {}
   for _, e in ipairs(ns.Events()) do
-    if (e.kind == "purchase" or e.kind == "sale") and (not char or e.char == char) then
+    if (e.kind == "purchase" or e.kind == "sale" or e.kind == "vendor") and (not char or e.char == char) then
       local key = e.id > 0 and e.id or e.name
       local s = map[key]
       if not s then

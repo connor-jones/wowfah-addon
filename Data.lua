@@ -54,16 +54,18 @@ local function tally(s, e)
     s.lost, s.failed = s.lost + e.deposit, s.failed + 1
   elseif e.kind == "posted" then
     s.posted = s.posted + 1
+  elseif e.kind == "vendor" then              -- bought on the auction house, sold to a vendor
+    s.vendor, s.vendored = s.vendor + e.gross, s.vendored + e.qty
   end
 end
 
 local function blank()
-  return { sales = 0, fees = 0, lost = 0, bought = 0, nSales = 0, nBought = 0, sold = 0, boughtQty = 0, failed = 0, posted = 0 }
+  return { sales = 0, fees = 0, lost = 0, bought = 0, nSales = 0, nBought = 0, sold = 0, boughtQty = 0, failed = 0, posted = 0, vendor = 0, vendored = 0 }
 end
 
 local function finish(s)
-  -- profit = sales - auction house cut - deposits lost on unsold auctions - purchases
-  s.profit = s.sales - s.fees - s.lost - s.bought
+  -- profit = sales - auction house cut - deposits lost on unsold auctions - purchases + what a vendor paid for purchases
+  s.profit = s.sales - s.fees - s.lost - s.bought + s.vendor
   return s
 end
 

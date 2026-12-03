@@ -230,6 +230,7 @@ local function build(parent, page)
   f.lines = {}
   for i = 1, ROWS do
     local line = CreateFrame("Button", nil, f)
+    ns.RowLine(line)
     line:SetSize(250, 28)
     line:SetPoint("TOPLEFT", 6, -48 - (i - 1) * 30)
     ns.Flat(line, C.panel, C.line)
@@ -318,6 +319,8 @@ local function sellPaint(box)
 end
 
 local function sellFill(box, ladder, w)
+  box.ladder_ = ladder
+  if box.item then ns.UpdateListings(box, box.item.name or ns.ItemName(box.item.id), ladder) end
   local C = ns.C
   if not ladder then            -- the game did not answer
     box.ladder[1]:SetText("The game has not answered. Click the item again to retry.")
@@ -391,6 +394,8 @@ function ns.SellPick(page, row, again)
   local icon = ns.RowIcon and ns.RowIcon(row)
   if icon then box.icon:SetTexture(icon); box.icon:Show() else box.icon:Hide() end
   for i = 1, #box.ladder do box.ladder[i]:SetText("") end
+  box.ladder_ = nil
+  ns.UpdateListings(box, row.name, nil)
   box.ladder[1]:SetText("Reading the listings")
   ns.Colour(box.ladder[1], ns.C.dim)
   box.qty:SetText(""); setPrice(box, 0); box.why:SetText("")
@@ -442,6 +447,7 @@ function ns.BuildSell(page)
   box.facts:SetPoint("TOPLEFT", 42, -22)
   local back = ns.Button(box, "Back to the list", 110, function()
     box.item, box.want, box.reload = nil, nil, nil
+    ns.HideListings(box)
     box:Hide()
     if page.help then page.help:Show() end
     pcall(ns.RefreshPostPanel)
@@ -450,7 +456,12 @@ function ns.BuildSell(page)
 
   local head = ns.Text(box, "label")
   head:SetPoint("TOPLEFT", 8, -44)
-  head:SetText("LISTED NOW, CHEAPEST FIRST")
+  head:SetText("LISTED NOW")
+  box.all = ns.Button(box, "All listings", 86, function()
+    if box.item then ns.ToggleListings(box, box.item.name or ns.ItemName(box.item.id), box.ladder_) end
+  end)
+  box.all:SetHeight(18)
+  box.all:SetPoint("TOPLEFT", 96, -40)
   box.ladder = {}
   for i = 1, 6 do
     box.ladder[i] = ns.Text(box, "small")

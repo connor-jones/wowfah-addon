@@ -11,7 +11,8 @@ local W, H = 724, 514
 local LIST_Y = -214
 
 local VIEWS
-local KIND = { sale = { "Sold", "up" }, purchase = { "Bought", "down" }, expired = { "Expired", "dim" }, cancelled = { "Cancelled", "dim" } }
+local KIND = { sale = { "Sold", "up" }, purchase = { "Bought", "down" }, expired = { "Expired", "dim" }, cancelled = { "Cancelled", "dim" },
+  vendor = { "Vendored", "up" } }
 
 
 local function left(seconds)
@@ -83,7 +84,7 @@ VIEWS = {
     line = function(e)
       local k = KIND[e.kind] or { e.kind, "dim" }
       local amount = ""
-      if e.kind == "sale" or e.kind == "purchase" then amount = ns.Coins(e.gross)
+      if e.kind == "sale" or e.kind == "purchase" or e.kind == "vendor" then amount = ns.Coins(e.gross)
       elseif e.deposit > 0 then amount = ns.Coins(e.deposit) .. " lost" end
       return date("%d %b %H:%M", e.ts), k[1], e.qty .. " x " .. e.name, amount, ns.C[k[2]]
     end },
@@ -115,7 +116,28 @@ VIEWS = {
     end },
   { tab = "Holding", heads = { "LEFT", "", "ITEM", "COST" }, empty = "Nothing bought that you have not sold again.",
     rows = function() return ns.Holding() end,
-    line = function(h) return h.qty .. " left", "", h.name .. "   paid " .. ns.Coins(h.each) .. " each", ns.Coins(h.cost) end },
+    line = function(h)
+      local away = ns.HoldingMissing(h)
+      return h.qty .. " left", "", h.name .. "   paid " .. ns.Coins(h.each) .. " each" .. (away > 0 and ("   |cff7d8a80" .. away .. " not in your bags|r") or ""),
+        ns.Coins(h.cost)
+    end,
+    tip = function(h, tt)
+      local away = ns.HoldingMissing(h)
+      tt:AddLine(h.name)
+      tt:AddLine("Bought on the auction house and not sold there since.", 0.86, 0.87, 0.81, true)
+      if away > 0 then
+        tt:AddLine(away .. " of them are not in this character's bags.", 0.6, 0.65, 0.6, true)
+        tt:AddLine("Shift-click: mark those " .. away .. " as sold to a vendor", 0.83, 0.64, 0.3, true)
+        tt:AddLine("Leave them if they are in the bank, the mail or on another character.", 0.6, 0.65, 0.6, true)
+      else
+        tt:AddLine("Sell them to a vendor and the ledger notes it by itself.", 0.6, 0.65, 0.6, true)
+      end
+    end,
+    click = function(h)
+      if not (IsShiftKeyDown and IsShiftKeyDown()) then return end
+      local n, gold = ns.RecordVendor(h.id, ns.HoldingMissing(h))
+      if n > 0 then ns.Print(n .. " x " .. h.name .. " marked as sold to a vendor" .. (gold > 0 and (" for " .. ns.Coins(gold)) or "") .. ".") end
+    end },
   { tab = "Auctions", heads = { "TIME LEFT", "", "AUCTION", "LOWEST YOU SAW" }, empty = "Open the auction house to list your auctions here.",
     rows = function() return ns.MyAuctions() end,
     line = function(a)
