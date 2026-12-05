@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.3.1
+
+- Fixed: **weapons and armour got no live listings** on the Sell page ("The game has not answered"). The game only
+  answers a search for gear when it is asked by item, with no item level or suffix, and the addon was asking with
+  both. Gear is now searched the way the game's own Sell tab does it, on Sell, Buy, Lists and My auctions.
+- Better: gear comes back with every version of the item ("of the Bear" and the rest). The price is set against
+  listings of the version you hold. When only other versions are listed, they are shown and called a guide.
+- Fixed: when the game did not answer, the quantity and price stayed empty and the quick price buttons could set a
+  price left over from the item looked at before. The box is now filled from the best figure there is (the same one
+  the list on the left shows) and says it is a guide.
+- New: **your usual pricing**. Press Sell fast, Undercut, Match, Market or Hold out once and every item after it is
+  priced that way with no press, the way the auction length already stays. The button stays marked. Press it again
+  to go back to the addon's own suggestion.
+- Better: Live prices on the Sell list now also looks up the gear the one request leaves out, a dozen at most.
+- Better: with nothing listed, a quick price never goes under what beats the vendor.
+
 ## 1.3.0
 
 - New: **sold to a vendor**. Things you bought on the auction house and then sold to a vendor used to stay under

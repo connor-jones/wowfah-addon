@@ -182,7 +182,12 @@ function ns.PricePicks(id, ladder, deposit)
   if not ref then ref = (ns.GuessPrice(id, deposit)) end
   local low = ladder and ladder.other and ladder.other.price or nil
   local picks = {}
-  local function add(key, label, price, why) picks[#picks + 1] = { key = key, label = label, price = price and math.max(1, math.floor(price + 0.5)) or nil, why = why } end
+  local floor = not low and ns.VendorFloor(id, deposit) or nil      -- with nobody to undercut, never ask less than beats the vendor
+  local function add(key, label, price, why)
+    price = price and math.max(1, math.floor(price + 0.5)) or nil
+    if price and floor and price < floor then price, why = floor, why .. ". Raised to the least that beats the vendor" end
+    picks[#picks + 1] = { key = key, label = label, price = price, why = why }
+  end
   if low then add("fast", "Sell fast", low * 0.95, "5% under the lowest listed, to be first for a while")
   else add("fast", "Sell fast", ref and ref * 0.9, "10% under the going price: nothing is listed to undercut") end
   add("undercut", "Undercut", low and low - 1, "one copper under the lowest listed")
@@ -224,6 +229,25 @@ end
 local want                    -- the item being looked at: { id, key, loc, commodity, done }
 ns._want = function() return want end
 
+-- Weapons and armour. The game searches these by item alone: its own sell page clears the item level and the suffix
+-- from the key first ("of the Bear" and the rest are one item to it), and a key that still carries them gets no answer.
+function ns.IsGear(id, key)
+  local info = key and C_AuctionHouse and C_AuctionHouse.GetItemKeyInfo and ns.Try(C_AuctionHouse.GetItemKeyInfo, key)
+  if type(info) == "table" and info.isEquipment ~= nil then return info.isEquipment and true or false end
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  if not (instant and id) then return false end
+  local _, _, _, _, _, class = ns.Try(instant, id)
+  return class == 2 or class == 4
+end
+
+-- the key the game wants for a by-item search: the same item with no level and no suffix
+function ns.PlainKey(key)
+  local out = {}
+  for k, v in pairs(key) do out[k] = v end
+  out.itemLevel, out.itemSuffix = 0, 0
+  return out
+end
+
 local function commodityOf(loc)
   local status = ns.Try(C_AuctionHouse.GetItemCommodityStatus, loc)
   local e = Enum and Enum.ItemCommodityStatus
@@ -237,9 +261,9 @@ function ns.LookAt(item, done)
   local loc = ItemLocation:CreateFromBagAndSlot(item.bag, item.slot)
   local key = ns.Try(C_AuctionHouse.GetItemKeyFromItem, loc)
   if type(key) ~= "table" then return false end
-  local info = C_AuctionHouse.GetItemKeyInfo and ns.Try(C_AuctionHouse.GetItemKeyInfo, key)
-  local w = { id = item.id, key = key, loc = loc, commodity = commodityOf(loc), done = done, bag = item.bag, slot = item.slot,
-    equipment = type(info) == "table" and info.isEquipment and true or false }
+  local w = { id = item.id, key = key, loc = loc, commodity = commodityOf(loc), done = done, bag = item.bag, slot = item.slot }
+  w.equipment = not w.commodity and ns.IsGear(item.id, key)
+  if w.equipment then w.plain = ns.PlainKey(key) end
   want = w
   local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
   local sorts = { { sortOrder = order, reverseSort = false } }
@@ -253,7 +277,7 @@ function ns.LookAt(item, done)
     end
     -- as the game's own sell frames do: the by-item search is for equipment only; everything else is the ordinary search
     if w.equipment and C_AuctionHouse.SendSellSearchQuery then
-      ns.Try(C_AuctionHouse.SendSellSearchQuery, key, sorts, false)
+      ns.Try(C_AuctionHouse.SendSellSearchQuery, w.plain, sorts, false)
     else
       ns.Try(C_AuctionHouse.SendSearchQuery, key, sorts, false)
     end
@@ -297,14 +321,43 @@ local function readItems(key)
     local r = ns.Try(C_AuctionHouse.GetItemSearchResultInfo, key, i)
     if type(r) == "table" and r.buyoutAmount and tonumber(r.buyoutAmount) > 0 then          -- bid-only auctions set no price to beat
       rows[#rows + 1] = { price = tonumber(r.buyoutAmount), qty = tonumber(r.quantity) or 1, mine = r.containsOwnerItem and true or false,
-        auctionID = r.auctionID }
+        auctionID = r.auctionID, suffix = type(r.itemKey) == "table" and r.itemKey.itemSuffix or nil }
     end
   end
   return rows
 end
 
-local function arrived()
-  local ladder = ns.Ladder(want.commodity and readCommodity(want.id) or readItems(want.key))
+-- the listings of a piece of gear, read under whichever key the game filed them: the plain one it asks for, the one
+-- its answer named, or the item's own
+local function readGear(plain, named, own)
+  local rows = plain and readItems(plain) or {}
+  if #rows == 0 and type(named) == "table" then rows = readItems(named) end
+  if #rows == 0 and own then rows = readItems(own) end
+  return rows
+end
+ns._readGear = readGear
+
+-- Gear comes back with every version of the item. Listings of the very version in hand are the ones to price against;
+-- with none of those, the other versions are shown and said to be only a guide.
+-- -> rows, "same" or "other" (nil when the item has no versions or nothing is listed)
+function ns.SameVersion(rows, suffix)
+  suffix = tonumber(suffix) or 0
+  local varied = false
+  for _, r in ipairs(rows) do if (tonumber(r.suffix) or 0) ~= 0 then varied = true; break end end
+  if not varied and suffix == 0 then return rows, nil end
+  local same = {}
+  for _, r in ipairs(rows) do if (tonumber(r.suffix) or 0) == suffix then same[#same + 1] = r end end
+  if #same > 0 then return same, "same" end
+  return rows, (#rows > 0) and "other" or nil
+end
+
+local function arrived(named)
+  local rows, versions
+  if want.commodity then rows = readCommodity(want.id)
+  elseif want.equipment then rows, versions = ns.SameVersion(readGear(want.plain, named, want.key), want.key.itemSuffix)
+  else rows = readItems(want.key) end
+  local ladder = ns.Ladder(rows)
+  ladder.versions = versions
   if ladder.base then ns.Remember(want.id, ladder.base.price) end
   ns.NoteLive(want.id, ladder.other and ladder.other.price or nil, ladder.total)
   want.ladder = ladder
@@ -355,7 +408,13 @@ end
 
 local function search(b)
   local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
-  ns.Try(C_AuctionHouse.SendSearchQuery, b.key, { { sortOrder = order, reverseSort = false } }, false)
+  if b.gear == nil then b.gear = ns.IsGear(b.id, b.key) end
+  if b.gear and C_AuctionHouse.SendSellSearchQuery then        -- gear is searched by item, as the game's sell page does it
+    b.plain = b.plain or ns.PlainKey(b.key)
+    ns.Try(C_AuctionHouse.SendSellSearchQuery, b.plain, { { sortOrder = order, reverseSort = false } }, false)
+  else
+    ns.Try(C_AuctionHouse.SendSearchQuery, b.key, { { sortOrder = order, reverseSort = false } }, false)
+  end
   note("sent " .. b.id)
   if C_Timer and C_Timer.After then C_Timer.After(PATIENCE, function() if busy == b then finish(nil) end end) end
 end
@@ -366,7 +425,7 @@ local function refresh(b)
   local kind = kinds[b.id]
   local fn = kind and C_AuctionHouse.RefreshCommoditySearchResults or (kind == false and C_AuctionHouse.RefreshItemSearchResults) or nil
   if refreshDead or kind == nil or not fn or not (C_Timer and C_Timer.After) then return false end
-  ns.Try(fn, kind and b.id or b.key)
+  ns.Try(fn, kind and b.id or b.plain or b.key)
   note("refresh " .. b.id)
   local tries = 0
   local function fallBack()
@@ -409,7 +468,9 @@ function ns.ClearLooks() line, busy = {}, nil end
 -- ids: item ids. done({ [item id] = { low = lowest price, qty = how many are listed } }) or done(nil) if the game does
 -- not answer. Items with nothing listed are simply absent from the answer.
 local asking
-function ns.PriceMany(ids, done)
+-- each(): optional. Gear the answer left out is then looked up item by item (the list request does not find it), a
+-- dozen at most, and each() is called as every one of those arrives.
+function ns.PriceMany(ids, done, each)
   if not (C_AuctionHouse and C_AuctionHouse.SearchForItemKeys and C_AuctionHouse.MakeItemKey and done) then return false end
   local keys, want = {}, {}
   for _, id in ipairs(ids or {}) do
@@ -417,7 +478,7 @@ function ns.PriceMany(ids, done)
     if type(key) == "table" then keys[#keys + 1] = key; want[id] = true end
   end
   if #keys == 0 then return false end
-  local a = { want = want, done = done }
+  local a = { want = want, done = done, each = each }
   asking = a
   local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
   local tries = 0
@@ -461,6 +522,15 @@ local function listAnswer()
     if v then ns.Remember(id, v.low) end
   end
   pcall(a.done, out)
+  if a.each then
+    local n = 0
+    for id in pairs(a.want) do
+      if not out[id] and n < 12 and ns.IsGear(id, nil) then
+        n = n + 1
+        ns.LookKey(id, nil, function() pcall(a.each) end)
+      end
+    end
+  end
 end
 ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() pcall(listAnswer) end)
 
@@ -468,14 +538,16 @@ ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
   if busy and itemID == busy.id then finish(ns.Ladder(readCommodity(itemID)), true) end
 end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
-  if busy and type(itemKey) == "table" and itemKey.itemID == busy.id then finish(ns.Ladder(readItems(itemKey)), false) end
+  if busy and type(itemKey) == "table" and itemKey.itemID == busy.id then
+    finish(ns.Ladder(busy.gear and readGear(busy.plain, itemKey, busy.key) or readItems(itemKey)), false)
+  end
 end)
 
 ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
   if want and want.commodity and itemID == want.id then pcall(arrived) end
 end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
-  if want and not want.commodity and type(itemKey) == "table" and itemKey.itemID == want.id then pcall(arrived) end
+  if want and not want.commodity and type(itemKey) == "table" and itemKey.itemID == want.id then pcall(arrived, itemKey) end
 end)
 ns.On("AUCTION_HOUSE_CLOSED", function() want = nil; asking = nil; ns.ClearLooks() end)
 

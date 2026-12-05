@@ -1160,10 +1160,41 @@ do
   C_AuctionHouse.IsThrottledMessageSystemReady = function() return false end
   check("the game busy: nothing is sent and it says so", select(2, ns.PostNow(w, 5, 470, 3, true)):match("still busy") ~= nil and #posted, 2)
   C_AuctionHouse.IsThrottledMessageSystemReady = function() return true end
+  -- gear: the game answers a by-item search only for a key with no item level and no suffix, and files the listings under it
   equipment[4306] = true
-  ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function() end)
-  check("look at: equipment is asked for by item, as the game does", sent[#sent], "by item 4306")
+  C_AuctionHouse.GetItemCommodityStatus = function() return 1 end
+  C_AuctionHouse.GetItemKeyFromItem = function(loc) return { itemID = loc.id, itemLevel = 20, itemSuffix = 5 } end
+  C_AuctionHouse.SendSellSearchQuery = function(key) sent[#sent + 1] = "by item " .. key.itemID .. " level " .. key.itemLevel .. " suffix " .. key.itemSuffix end
+  local gearRows = { { buyoutAmount = 500, quantity = 1, auctionID = 1, itemKey = { itemID = 4306, itemSuffix = 7 } },
+    { buyoutAmount = 900, quantity = 1, auctionID = 2, itemKey = { itemID = 4306, itemSuffix = 5 } } }
+  C_AuctionHouse.GetNumItemSearchResults = function(key) return key.itemLevel == 0 and key.itemSuffix == 0 and #gearRows or 0 end
+  C_AuctionHouse.GetItemSearchResultInfo = function(_, i) return gearRows[i] end
+  local gear
+  ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function(l, w) gear = { l, w } end)
+  check("look at: equipment is asked for by item, with the level and suffix cleared", sent[#sent], "by item 4306 level 0 suffix 0")
+  check("look at: the item's own key is left as it was", gear == nil and ns._want().key.itemLevel, 20)
+  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 4306, itemLevel = 0, itemSuffix = 0 })
+  check("look at: gear listings are read under the cleared key", gear and gear[1].total, 1)
+  check("look at: the same version is what the price is set against", gear[1].base.price .. " " .. tostring(gear[1].versions), "900 same")
+  gearRows[2].itemKey.itemSuffix = 9
+  ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function(l, w) gear = { l, w } end)
+  fire("ITEM_SEARCH_RESULTS_UPDATED", { itemID = 4306, itemLevel = 0, itemSuffix = 0 })
+  check("look at: with only other versions listed, they are shown and marked", gear[1].total .. " " .. gear[1].versions, "2 other")
+  local plainRows, kind = ns.SameVersion({ { price = 5, suffix = 0 }, { price = 6 } }, 0)
+  check("versions: an item with none is left alone", #plainRows .. " " .. tostring(kind), "2 nil")
+  check("gear is known by its class when the game has no key info yet", (function()
+    local keep = C_AuctionHouse.GetItemKeyInfo
+    C_AuctionHouse.GetItemKeyInfo = function() return nil end
+    local old = GetItemInfoInstant
+    GetItemInfoInstant = function(id) return id, "Weapon", "Mace", "", 1, id == 4569 and 2 or 7 end
+    local out = tostring(ns.IsGear(4569)) .. " " .. tostring(ns.IsGear(2589))
+    GetItemInfoInstant, C_AuctionHouse.GetItemKeyInfo = old, keep
+    return out
+  end)(), "true false")
   equipment[4306] = nil
+  C_AuctionHouse.GetItemCommodityStatus = function() return 2 end
+  C_AuctionHouse.GetItemKeyFromItem = function(loc) return { itemID = loc.id } end
+  C_AuctionHouse.SendSellSearchQuery = function(key) sent[#sent + 1] = "by item " .. key.itemID end
   local late
   timers = {}
   ns.LookAt({ id = 4306, bag = 0, slot = 1 }, function(l) late = l == nil and "no answer" or "answered" end)
@@ -1553,6 +1584,30 @@ do
   ns3.frame.onOnEvent(ns3.frame, "BAG_UPDATE_DELAYED")
   ns3.frame.onOnEvent(ns3.frame, "COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
   check("post again: the quantity you chose is kept, not the whole stack", box.qty.text, "3")
+  -- the pricing pressed last is used for the next item too, the way the length is
+  ns3.SellPick(tab.page, { id = 4306, name = "Silk Cloth", qty = 17, bag = 0, slot = 1 })
+  check("sell box: the last item's quick prices are not offered before this one's arrive", box.picks[3].pick, false)
+  box.picks[3].onOnClick(box.picks[3])
+  check("sell box: a quick price pressed too early says so and sets nothing", box.gold.text .. box.silver.text .. box.copper.text .. " " .. tostring(box.status.text:match("^There is nothing") ~= nil), " true")
+  ns3.frame.onOnEvent(ns3.frame, "COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
+  box.picks[3].onOnClick(box.picks[3])
+  check("usual pricing: Match sets the lowest price and is remembered", box.silver.text .. box.copper.text .. " " .. tostring(WowfahLedgerDB.sellPick), "480 match")
+  ns3.SellPick(tab.page, { id = 4306, name = "Silk Cloth", qty = 17, bag = 0, slot = 1 })
+  ns3.frame.onOnEvent(ns3.frame, "COMMODITY_SEARCH_RESULTS_UPDATED", 4306)
+  check("usual pricing: the next item is priced that way with no press", box.silver.text .. box.copper.text .. " " .. tostring(box.why.text:match("^Match, your usual pricing") ~= nil), "480 true")
+  box.picks[3].onOnClick(box.picks[3])
+  check("usual pricing: pressing it again stops it", WowfahLedgerDB.sellPick, nil)
+  -- the game says nothing: the box is still filled from what is known, and can post
+  do
+    local waits, keepAfter = {}, C_Timer.After
+    C_Timer.After = function(_, fn) waits[#waits + 1] = fn end
+    ns3.SellPick(tab.page, { id = 4306, name = "Silk Cloth", qty = 17, bag = 0, slot = 1 })
+    for _, fn in ipairs(waits) do fn() end
+    C_Timer.After = keepAfter
+    check("no answer: it says so", box.ladder[1].text .. " " .. box.ladder[2].text, "The game has not answered. Click the item again to retry.")
+    check("no answer: the quantity and a price are filled in all the same", box.qty.text ~= "" and (box.gold.text .. box.silver.text .. box.copper.text) ~= "", true)
+    check("no answer: the price is called a guide, and Post has what it needs", tostring(box.why.text:match("this is a guide") ~= nil) .. " " .. tostring(box.want ~= nil), "true true")
+  end
   -- no price list (the addon was just reinstalled): the list still shows what can be sold, and says why prices are missing
   local keptPrices = WowfahPrices
   WowfahPrices = nil

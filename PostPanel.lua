@@ -218,7 +218,7 @@ local function build(parent, page)
         if found then f.liveAt = time() end
         pcall(ns.RefreshPostPanel)
         if not found then f.total:SetText("The game did not answer. Try again in a moment.") end
-      end) then f.total:SetText("The game would not price the list.") end
+      end, function() pcall(ns.RefreshPostPanel) end) then f.total:SetText("The game would not price the list.") end
     end)
     f.liveButton:SetHeight(18)
     f.liveButton:SetPoint("TOPLEFT", 184, -5)
@@ -304,6 +304,11 @@ local function sellPaint(box)
     ns.SetBorder(box.lengths[d], d == box.duration and C.brass or C.line)
     ns.Colour(box.lengths[d].label, d == box.duration and C.brass or C.text)
   end
+  for _, b in ipairs(box.picks or {}) do            -- the pricing you chose last is marked, as the length is
+    local on = b.pick and ns.db.sellPick == b.pick.key
+    ns.SetBorder(b, on and C.brass or C.line)
+    if b.label then ns.Colour(b.label, on and C.brass or C.text) end
+  end
   if not w then box.keep:SetText(""); return end
   if each > 0 then
     local sum = ns.SellSum(w, qty, each, box.duration)
@@ -322,11 +327,13 @@ local function sellFill(box, ladder, w)
   box.ladder_ = ladder
   if box.item then ns.UpdateListings(box, box.item.name or ns.ItemName(box.item.id), ladder) end
   local C = ns.C
-  if not ladder then            -- the game did not answer
-    box.ladder[1]:SetText("The game has not answered. Click the item again to retry.")
+  local silent = not ladder      -- the game did not answer: the box is still filled, from what is known without it
+  if silent and not w then
+    box.ladder[1]:SetText("The game has not answered.")
     ns.Colour(box.ladder[1], C.brass)
     return
   end
+  ladder = ladder or ns.Ladder({})
   box.want = w
   local id = w.id
   for i = 1, #box.ladder do
@@ -336,8 +343,9 @@ local function sellFill(box, ladder, w)
         ladder.outlier == step and "   a lone low listing, ignored" or ""))
       ns.Colour(box.ladder[i], step.mine and C.brass or (ladder.outlier == step and C.dim or C.text))
     else
-      box.ladder[i]:SetText(i == 1 and "Nothing is listed right now." or "")
-      ns.Colour(box.ladder[i], C.dim)
+      box.ladder[i]:SetText(silent and (i == 1 and "The game has not answered." or i == 2 and "Click the item again to retry." or "")
+        or (i == 1 and "Nothing is listed right now." or ""))
+      ns.Colour(box.ladder[i], silent and C.brass or C.dim)
     end
   end
   if #ladder.steps > #box.ladder then box.ladder[#box.ladder]:SetText(string.format("and %d more prices above", #ladder.steps - #box.ladder + 1)) end
@@ -352,10 +360,21 @@ local function sellFill(box, ladder, w)
   end
   local kept = tonumber(box.keepQty)
   box.qty:SetText(tostring(kept and math.max(1, math.min(kept, box.can)) or box.can))
-  setPrice(box, s and s.price or 0)
+  -- the pricing you pressed last is used for every item it can be worked out for; otherwise the suggestion
+  local usual
+  for _, pick in ipairs(box.picks_) do if pick.key == ns.db.sellPick and pick.price then usual = pick end end
+  setPrice(box, usual and usual.price or s and s.price or 0)
   if not ns.db.sellLength then box.duration = s and s.duration or 3 end      -- a length you have chosen stays, for every item
   local notes = {}
-  if s then notes[#notes + 1] = (s.guess and "|cffd4a44cA guide, not a live price:|r " or "Price: ") .. s.why .. "." end
+  if silent then notes[#notes + 1] = "|cffd4a44cWithout the live listings this is a guide.|r" end
+  if ladder.versions == "other" then notes[#notes + 1] = "|cffd4a44cOnly other versions of this item are listed, so their prices are a guide.|r" end
+  if usual then notes[#notes + 1] = usual.label .. ", your usual pricing: " .. usual.why .. "."
+  elseif s then notes[#notes + 1] = (s.guess and "|cffd4a44cA guide, not a live price:|r " or "Price: ") .. s.why .. "." end
+  if not usual and ns.db.sellPick and s then notes[#notes + 1] = "Your usual pricing has nothing to work from here." end
+  if usual then
+    local vendor = ns.VendorPrice(id)
+    s = { vendorBetter = vendor and usual.price * ns.Keep() <= vendor and vendor or nil }
+  end
   if s and s.vendorBetter then notes[#notes + 1] = "|cffde644fA vendor pays " .. ns.Coins(s.vendorBetter) .. " each, more than this leaves you.|r" end
   if s and s.underMarket then notes[#notes + 1] = "|cffd4a44cThe lowest is far under the market price of " .. ns.Coins(s.underMarket) .. ". It may be worth waiting.|r" end
   box.why:SetText(table.concat(notes, " "))
@@ -399,6 +418,8 @@ function ns.SellPick(page, row, again)
   box.ladder[1]:SetText("Reading the listings")
   ns.Colour(box.ladder[1], ns.C.dim)
   box.qty:SetText(""); setPrice(box, 0); box.why:SetText("")
+  box.picks_ = nil                               -- the last item's prices must never be offered for this one
+  for _, b in ipairs(box.picks or {}) do b.pick = false; if b.SetAlpha then b:SetAlpha(0.35) end end
   pcall(sellKnown, box, row)
   box:Show()
   if page.help then page.help:Hide() end
@@ -556,12 +577,20 @@ function ns.BuildSell(page)
       local pick = b.pick
       if not (pick and pick.price) then box.status:SetText("There is nothing to work that price from for this item."); return end
       setPrice(box, pick.price)
-      box.why:SetText(pick.label .. ": " .. pick.why .. ".")
+      if ns.db.sellPick == pick.key then              -- pressed again: back to the addon's own suggestion for the next items
+        ns.db.sellPick = nil
+        box.why:SetText(pick.label .. ": " .. pick.why .. ". No longer your usual pricing.")
+      else
+        ns.db.sellPick = pick.key
+        box.why:SetText(pick.label .. ": " .. pick.why .. ". Used for every item from now on; press it again to stop.")
+      end
       box.status:SetText("")
       if box.want then box.want.confirming = nil end
       pcall(sellPaint, box)
     end)
     b:SetHeight(20)
+    b:SetScript("OnEnter", function() end)             -- no hover mark: the border shows which pricing is your usual one
+    b:SetScript("OnLeave", function() end)
     b:SetPoint("TOPLEFT", 8 + (i - 1) * 94, -235)
     box.picks[i] = b
   end
