@@ -2,6 +2,13 @@
 
 ## 1.4.0
 
+- New: **Worth**, a tab in the ledger. Everything you have on every character: gold, and what the tradeable things
+  in each character's bags and bank would leave you, with the account bank. Under it, your gold day by day for the
+  last two weeks. A character is counted once you have logged in on it; its bank once you have opened it.
+- New: **Farm**, a tab in the ledger. What this sitting's loot is worth as you pick it up: in total, zone by zone
+  and by the hour, the things worth the most, and your best hour on record.
+- New: **/bagcheck** makes a short code to paste at wowfah.com/tools/bag-value, which prices your bags on your own
+  auction house. The code holds item numbers and counts only. `/bagcheck bank` adds your bank.
 - Fixed: **things missing from the Sell list**. When the price list on your computer was more than a day and a half
   old (wowfah Sync closed for a while), the addon still treated it as there, could not price anything from it, and
   left out every white item: herbs, meat, ore, leather and the rest. An old list now counts as no list, so

@@ -2065,5 +2065,62 @@ do
   C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, WowfahLedgerDB.bank = keptSlots, keptInfo, keptBank
 end
 
+-- ---- Worth and Farm (1.4.0) ----
+do
+  local keptPrices, keptBank, keptGold = WowfahPrices, WowfahLedgerDB.bank, WowfahLedgerDB.gold
+  local keptSlots, keptInfo, keptGet, keptMoney, keptZone = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, C_Item.GetItemInfo, GetMoney, GetRealZoneText
+  local names = { [765] = "Silverleaf", [3712] = "Turtle Meat", [2589] = "Linen Cloth" }
+  C_Item.GetItemInfo = function(id) local n = names[id]; if n then return n, nil, 1, nil, nil, nil, nil, nil, nil, nil, ({ [765] = 10, [3712] = 87, [2589] = 13 })[id] end end
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [765] = { 100, 90, 900 }, [2589] = { 20, 18, 900 }, [3712] = { 60, 50, 40 } } }
+  C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end
+  C_Container.GetContainerItemInfo = function() return { itemID = 765, stackCount = 10, quality = 1 } end
+  GetMoney = function() return 50000 end
+  local day = ns.StartOfDay(time())
+  WowfahLedgerDB.gold = { ns.Row(day - 2 * 86400 + 100, "Thrall-ForeverPvE1", 30000), ns.Row(day - 86400 + 100, "Jaina-ForeverPvE1", 200000),
+    ns.Row(day - 86400 + 200, "Thrall-ForeverPvE1", 40000), ns.Row(day + 60, "Thrall-ForeverPvE1", 45000) }
+  WowfahLedgerDB.bank = { chars = { ["Jaina-ForeverPvE1"] = { at = time(), free = { [2589] = 100 }, junk = {} } },
+    bags = { ["Jaina-ForeverPvE1"] = { at = time(), free = { [3712] = 2 } } }, account = { at = time(), free = { [765] = 20 }, junk = {} } }
+  local w = ns.NetWorth()
+  check("worth: this character's gold is read live, the other's from the log", w.gold, 50000 + 200000)
+  check("worth: items count for what they leave you, a vendor's price where that is more", w.items, 950 + (1900 + 174) + 1900)
+  check("worth: one line a character and one for the account bank, richest first", #w.rows .. " " .. w.rows[1].who .. " " .. w.rows[#w.rows].who, "3 Jaina Account bank")
+  check("worth: the total is both together", w.total, w.gold + w.items)
+  local days = ns.GoldByDay(14)
+  check("gold by day: newest first, a character counts from the day it was first seen", #days .. " " .. days[1].gold .. " " .. days[2].gold .. " " .. days[3].gold, "3 245000 240000 30000")
+  check("gold by day: each day says how it moved", days[1].change .. " " .. tostring(days[3].change), "5000 nil")
+  local view
+  for _, v in ipairs(ns.views) do if v.tab == "Worth" then view = v end end
+  local rows = view.rows()
+  check("worth view: a heading, the two totals, then each place", rows[1].name .. " " .. rows[2].amount .. " " .. rows[4].who, "EVERYTHING YOU HAVE 250000 Jaina")
+  check("worth view: every row can be drawn", (function() for _, r in ipairs(rows) do if select("#", view.line(r)) < 4 then return false end end return true end)(), true)
+
+  -- farm
+  ns._farmReset()
+  GetRealZoneText = function() return "The Barrens" end
+  LOOT_ITEM_SELF, LOOT_ITEM_SELF_MULTIPLE = "You receive loot: %s.", "You receive loot: %sx%d."
+  check("farm: one looted", (ns.FarmChat("You receive loot: |Hitem:765::::|h[Silverleaf]|h.")), 95)
+  check("farm: several, at the better of market and vendor", (ns.FarmChat("You receive loot: |Hitem:3712::::|h[Turtle Meat]|hx3.")), 261)
+  check("farm: other chat is ignored", ns.FarmChat("Jaina receives loot: |Hitem:765::::|h[Silverleaf]|h."), nil)
+  now = now + 1500
+  GetRealZoneText = function() return "Durotar" end
+  fire("ZONE_CHANGED_NEW_AREA")
+  ns.FarmChat("You receive loot: |Hitem:2589::::|h[Linen Cloth]|hx10.")
+  now = now + 600
+  local f = ns.FarmView()
+  check("farm: the sitting's total", f.value, 95 + 261 + 190)
+  check("farm: by zone, richest first, with the time spent there", f.zones[1].zone .. " " .. f.zones[1].value .. " " .. f.zones[1].secs .. " | " .. f.zones[2].zone .. " " .. f.zones[2].secs, "The Barrens 356 1500 | Durotar 600")
+  check("farm: an hourly figure once there is five minutes to go on", f.zones[1].perHour, math.floor(356 * 3600 / 1500))
+  check("farm: the best hour needs twenty minutes in one zone", f.best.zone .. " " .. f.best.perHour, "The Barrens " .. math.floor(356 * 3600 / 1500))
+  check("farm: what was worth the most", f.top[1].name .. " " .. f.top[1].value, "Turtle Meat 261")
+  for _, v in ipairs(ns.views) do if v.tab == "Farm" then view = v end end
+  rows = view.rows()
+  check("farm view: it has rows and every one can be drawn", #rows > 4 and (function() for _, r in ipairs(rows) do if select("#", view.line(r)) < 4 then return false end end return true end)(), true)
+  ns._farmReset()
+
+  GetMoney, GetRealZoneText = keptMoney, keptZone
+  C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, C_Item.GetItemInfo = keptSlots, keptInfo, keptGet
+  WowfahPrices, WowfahLedgerDB.bank, WowfahLedgerDB.gold = keptPrices, keptBank, keptGold
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

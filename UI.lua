@@ -177,7 +177,7 @@ local TAB_ICON = { Gold = "Interface\\MoneyFrame\\UI-GoldIcon", Prices = 134440,
   Items = 132889, Days = 134377, Characters = 135026, Holding = 133633, Auctions = 134938, Unsold = 135435 }
 
 -- two rows of tabs: what to do now, then your records
-local TAB_ROWS = { { "Gold", "Prices", "Bags", "Crafts", "Deals" }, { "Recent", "Items", "Days", "Characters", "Holding", "Auctions", "Unsold" } }
+local TAB_ROWS = { { "Gold", "Worth", "Farm", "Prices", "Bags", "Crafts", "Deals" }, { "Recent", "Items", "Days", "Characters", "Holding", "Auctions", "Unsold" } }
 local NEEDS_PRICES = { Prices = false, Bags = true, Crafts = true, Deals = true }
 local NO_SYNC = "Market prices come from the free wowfah Sync app: wowfah.com/sync. Install it, then type /reload."
 
