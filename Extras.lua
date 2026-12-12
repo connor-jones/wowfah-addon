@@ -361,4 +361,87 @@ function WowfahLedger_Next()
   if ns._sellBox and ns._sellBox:IsShown() and ns._postClick then return ns._postClick() end
   if ns._mineNext then return ns._mineNext() end
 end
+-- ---------------------------------------------------------------------------------------------
+-- what the bags are worth, on the website: a short code to paste at wowfah.com/tools/bag-value
+-- ---------------------------------------------------------------------------------------------
+-- Only what can be traded is in it: item numbers and how many, and the auction house you are on. No character name.
+-- The bank is added only when asked for. Nothing is sent by the addon: you copy the code yourself.
+local MAX_CODE_ITEMS = 300
+function ns.BagCode(withBank)
+  local house = ns.CharHouse and ns.CharHouse()
+  if not house then return nil, "The game has not said which auction house this character uses yet. Try again in a moment." end
+  local function pack(items)
+    local by, ids = {}, {}
+    for _, it in ipairs(items) do
+      if it.id and not it.bound and (it.quality or 1) ~= 0 and (it.qty or 0) > 0 then
+        if not by[it.id] then ids[#ids + 1] = it.id end
+        by[it.id] = (by[it.id] or 0) + it.qty
+      end
+    end
+    table.sort(ids)
+    local parts = {}
+    for i, id in ipairs(ids) do
+      if i > MAX_CODE_ITEMS then break end
+      parts[#parts + 1] = id .. ":" .. by[id]
+    end
+    return table.concat(parts, ","), #parts
+  end
+  local bags, n = pack(ns.BagItems(true))
+  local code = "WFB1;" .. house .. ";" .. bags
+  local nBank = 0
+  if withBank and ns.BankItems then
+    local bank
+    bank, nBank = pack(ns.BankItems())
+    if nBank > 0 then code = code .. ";bank:" .. bank end
+  end
+  if n + nBank == 0 then return nil, "There is nothing in your bags that can be traded." end
+  return code, n, nBank
+end
+
+local codeFrame
+function ns.ShowBagCode(withBank)
+  local code, n, nBank = ns.BagCode(withBank)
+  if not code then return ns.Print(n) end
+  if not (CreateFrame and UIParent and ns.Flat) then return ns.Print(code) end
+  if not codeFrame then
+    local f = CreateFrame("Frame", "WowfahLedgerBagCode", UIParent)
+    f:SetSize(520, 220)
+    f:SetPoint("CENTER")
+    f:SetFrameStrata("DIALOG")
+    ns.Flat(f, ns.C.bg, ns.C.brass)
+    f:EnableMouse(true)
+    local title = ns.Text(f, "title")
+    title:SetPoint("TOPLEFT", 14, -12)
+    title:SetText("What your bags are worth")
+    local hint = f:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hint:SetPoint("TOPLEFT", 14, -34)
+    hint:SetText("1. Press Ctrl+C (Cmd+C on a Mac)    2. Open wowfah.com/tools/bag-value    3. Paste")
+    local scroll = CreateFrame("ScrollFrame", "WowfahLedgerBagCodeScroll", f, "UIPanelScrollFrameTemplate")
+    scroll:SetPoint("TOPLEFT", 14, -54)
+    scroll:SetPoint("BOTTOMRIGHT", -34, 44)
+    local box = CreateFrame("EditBox", nil, scroll)
+    box:SetMultiLine(true)
+    box:SetAutoFocus(false)
+    box:SetFontObject(ChatFontNormal)
+    box:SetWidth(460)
+    box:SetScript("OnEscapePressed", function() f:Hide() end)
+    scroll:SetScrollChild(box)
+    f.box = box
+    local close = ns.Button(f, CLOSE or "Close", 90, function() f:Hide() end)
+    close:SetPoint("BOTTOMRIGHT", -12, 12)
+    f.note = f:CreateFontString(nil, "OVERLAY", "GameFontDisableSmall")
+    f.note:SetPoint("BOTTOMLEFT", 14, 16)
+    codeFrame = f
+  end
+  codeFrame.box:SetText(code)
+  codeFrame.note:SetText(string.format("%d kind%s of item from your bags%s. Item numbers and counts only: no character name.", n, n == 1 and "" or "s",
+    nBank > 0 and (" and " .. nBank .. " from the bank") or (withBank and "" or ". Add the bank with /bagcheck bank")))
+  codeFrame:Show()
+  codeFrame.box:SetFocus()
+  codeFrame.box:HighlightText()
+end
+SLASH_WOWFAHBAGCHECK1 = "/bagcheck"
+SlashCmdList = SlashCmdList or {}
+SlashCmdList["WOWFAHBAGCHECK"] = function(msg) if not ns.db then ns.InitDB() end; ns.ShowBagCode((msg or ""):lower():match("bank") ~= nil) end
+
 BINDING_NAME_WOWFAH_NEXT = "Post this item, or cancel the next undercut auction"

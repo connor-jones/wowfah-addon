@@ -2046,5 +2046,24 @@ do
   WowfahPrices = keptPrices
 end
 
+-- ---- the bag code for wowfah.com/tools/bag-value ----
+do
+  local keptSlots, keptInfo, keptBank = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, WowfahLedgerDB.bank
+  local bags = { [0] = { { itemID = 2589, stackCount = 20, quality = 1 }, { itemID = 765, stackCount = 5, quality = 1 }, { itemID = 2589, stackCount = 4, quality = 1 },
+    { itemID = 9999, stackCount = 1, quality = 0 }, { itemID = 15000, stackCount = 1, quality = 2, isBound = true } } }
+  C_Container.GetContainerNumSlots = function(bag) return bags[bag] and #bags[bag] or 0 end
+  C_Container.GetContainerItemInfo = function(bag, slot) return bags[bag] and bags[bag][slot] end
+  WowfahLedgerDB.bank = { chars = { ["Thrall-ForeverPvE1"] = { at = time(), free = { [3860] = 7 }, junk = { [9999] = 2 } } } }
+  local code, n, nBank = ns.BagCode()
+  check("bag code: the house, then what can be traded, by item number", code, "WFB1;EU PvP Horde;765:5,2589:24")
+  check("bag code: counts kinds, and no bank unless asked", n .. " " .. nBank, "2 0")
+  check("bag code: the bank is added when asked for, without its junk", (ns.BagCode(true)), "WFB1;EU PvP Horde;765:5,2589:24;bank:3860:7")
+  check("bag code: it names no character", code:find("Thrall", 1, true), nil)
+  bags = { [0] = { { itemID = 9999, stackCount = 1, quality = 0 } } }
+  check("bag code: nothing tradeable says so", select(2, ns.BagCode()), "There is nothing in your bags that can be traded.")
+  check("bag code: the command exists", type(SlashCmdList["WOWFAHBAGCHECK"]), "function")
+  C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, WowfahLedgerDB.bank = keptSlots, keptInfo, keptBank
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
