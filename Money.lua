@@ -67,13 +67,14 @@ local function takeHint(delta)
     local h = hints[i]
     if h.till < now then
       table.remove(hints, i)
+      if pick then pick = pick - 1 end               -- the one already chosen has moved down a place
     elseif (h.sign > 0) == (delta > 0) then
       if h.amount and h.amount == math.abs(delta) then pick = i; break end   -- an exact amount wins
       pick = pick or i
     end
   end
-  if not pick then return nil end
-  return table.remove(hints, pick).cat
+  local h = pick and table.remove(hints, pick)
+  return h and h.cat or nil
 end
 
 -- ---------------------------------------------------------------------------------------------

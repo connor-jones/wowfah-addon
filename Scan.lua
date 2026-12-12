@@ -135,6 +135,12 @@ function ns.GuessPrice(id, deposit)
   local last = points[#points]
   if last and last.p > 0 then return last.p, "nothing is listed. The lowest you last saw was " .. ns.Coins(last.p) .. ", " .. ns.Ago(last.t), "seen" end
   if guide then return guide, "nothing like it is on record. Similar items here go for about " .. ns.Coins(guide), "similar" end
+  local old, days, rough = nil, nil, nil
+  if ns.OldPrice then old, days, rough = ns.OldPrice(id) end
+  if old then
+    return old, string.format("the price list on this computer is %d day%s old. It gave %s%s then: open wowfah Sync for today's", days, days == 1 and "" or "s",
+      rough and "about " or "", ns.Coins(old)), "old"
+  end
   local floor = ns.VendorFloor(id, deposit)
   if floor then
     local each = math.ceil(floor * 1.5)

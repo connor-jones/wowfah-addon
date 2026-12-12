@@ -60,6 +60,11 @@ end
 function ns.NoPricesWhy()
   local list, mine = ns.HouseMismatch()
   if list then return "Prices are for " .. list .. ", not this character." end
+  local age = ns.PricesAge and ns.PricesAge()
+  if age and age > 36 * 3600 then
+    local days = math.floor(age / 86400 + 0.5)
+    return string.format("The price list is %d day%s old, so it is not used. Open wowfah Sync, then type /reload.", days, days == 1 and "" or "s")
+  end
   local app = type(WowfahSyncApp) == "table"
   if app then return "No market prices yet. wowfah Sync writes them within a minute: then type /reload." end
   return "No market prices: they come from the free wowfah Sync app. You can still post from here."
@@ -69,23 +74,30 @@ end
 -- in the bags that can be traded. -> rows, whether there are market prices, the plan the rows came from
 function ns.PostRows()
   local plan = ns.BagPlan(ns.BagItems(true))
-  local priced = not ns.HouseMismatch() and type(WowfahPrices) == "table" and type(WowfahPrices.p) == "table" and next(WowfahPrices.p) ~= nil
+  -- a list that is too old or for another house counts as no list: then everything tradeable is shown
+  local priced = ns.PricesUsable and ns.PricesUsable() or false
   if not priced then return ns.BagTradeable(), false, plan end
   local rows, have = {}, {}
   for _, r in ipairs(plan.rows) do if r.act == "Auction" then rows[#rows + 1] = r; have[r.id] = true end end
-  -- then what has no market price in the list (random-stat gear, things nobody is selling): still worth a look
-  local extra = {}
+  -- then everything else that can be traded, so nothing in the bags is ever left out: what has no market price in
+  -- the list (random-stat gear, things nobody is selling), and after those what a vendor pays more for
+  local extra, noPrice, vendorMore = {}, {}, {}
   for _, it in ipairs(ns.BagItems(true)) do
-    if it.id and not it.bound and (it.quality or 0) >= 2 and not have[it.id] and not ns.SitePrice(it.id) then
+    if it.id and not it.bound and (it.quality or 1) ~= 0 and not have[it.id] then
       local r = extra[it.id]
       if not r then
-        r = { id = it.id, name = ns.ItemName and ns.ItemName(it.id) or ("item " .. it.id), qty = 0, act = "Auction", bag = it.bag, slot = it.slot, unpriced = true }
+        local unpriced = not ns.SitePrice(it.id)
+        r = { id = it.id, name = ns.ItemName and ns.ItemName(it.id) or ("item " .. it.id), qty = 0, act = "Auction", bag = it.bag, slot = it.slot,
+          unpriced = unpriced, vendorMore = not unpriced, pace = unpriced and "no market price" or "a vendor pays more" }
         extra[it.id] = r
-        rows[#rows + 1] = r
+        local to = unpriced and noPrice or vendorMore
+        to[#to + 1] = r
       end
       r.qty = r.qty + (it.qty or 1)
     end
   end
+  for _, r in ipairs(noPrice) do rows[#rows + 1] = r end
+  for _, r in ipairs(vendorMore) do rows[#rows + 1] = r end
   return rows, true, plan
 end
 
@@ -376,6 +388,7 @@ local function sellFill(box, ladder, w)
   if usual then notes[#notes + 1] = usual.label .. (own and ", your pricing for this item: " or ", your usual pricing: ") .. usual.why .. "."
   elseif s then notes[#notes + 1] = (s.guess and "|cffd4a44cA guide, not a live price:|r " or "Price: ") .. s.why .. "." end
   if not usual and wantPick and s then notes[#notes + 1] = "Your usual pricing has nothing to work from here." end
+  if asked < 1 then notes[#notes + 1] = "|cffd4a44cThere is no price on record for this item: type the price you want.|r" end
   if raised then notes[#notes + 1] = "|cffd4a44cHeld at " .. ns.Coins(asked) .. ", the least you set for this item.|r" end
   local fits, sold = nil, nil
   if ns.SuggestQty then fits, sold = ns.SuggestQty(id, box.can, box.duration) end

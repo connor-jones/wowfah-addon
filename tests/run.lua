@@ -1992,5 +1992,59 @@ do
   WowfahPrices, WowfahLedgerDB.bank, WowfahLedgerDB.lists, WowfahLedgerDB.listAt = keptPrices, keptBank, keptLists, keptAt
 end
 
+-- ---- an old price list must not hide the bags or leave the price box empty (12 December 2026) ----
+do
+  local keptPrices = WowfahPrices
+  local keptSlots, keptInfo, keptGet = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, C_Item.GetItemInfo
+  local names = { [765] = "Silverleaf", [2447] = "Peacebloom", [3712] = "Turtle Meat", [15000] = "Sentinel Cap", [2589] = "Linen Cloth", [9999] = "Old Boot" }
+  C_Item.GetItemInfo = function(id) local n = names[id]; if n then return n, nil, 1, nil, nil, nil, nil, nil, nil, nil, ({ [765] = 10, [2447] = 10, [3712] = 87, [15000] = 900, [2589] = 13 })[id] end end
+  -- the backpack, and a herb bag in the fourth slot
+  local bags = { [0] = { { itemID = 2589, stackCount = 20, quality = 1 }, { itemID = 15000, stackCount = 1, quality = 2 }, { itemID = 9999, stackCount = 1, quality = 0 },
+      { itemID = 3712, stackCount = 5, quality = 1 }, { itemID = 15000, stackCount = 1, quality = 2, isBound = true } },
+    [4] = { { itemID = 765, stackCount = 20, quality = 1 }, { itemID = 2447, stackCount = 14, quality = 1 } } }
+  C_Container.GetContainerNumSlots = function(bag) return bags[bag] and #bags[bag] or 0 end
+  C_Container.GetContainerItemInfo = function(bag, slot) return bags[bag] and bags[bag][slot] end
+  local function ids(rows) local out = {}; for _, r in ipairs(rows) do out[#out + 1] = r.id end; table.sort(out); return table.concat(out, " ") end
+  local function row(rows, id) for _, r in ipairs(rows) do if r.id == id then return r end end end
+
+  -- a fresh list: what is worth auctioning first, then everything else tradeable, each with its reason
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [765] = { 120, 110, 900 }, [2589] = { 20, 18, 900 }, [3712] = { 60, 50, 40 } } }
+  local rows, priced = ns.PostRows()
+  check("sell list: every tradeable thing in every bag is listed", ids(rows) .. " " .. tostring(priced), "765 2447 2589 3712 15000 true")
+  check("sell list: what is worth auctioning comes first", rows[1].id .. " " .. tostring(rows[1].unpriced), "765 nil")
+  check("sell list: a white item with no market price is still there, and says so", row(rows, 2447).pace, "no market price")
+  check("sell list: so is one a vendor pays more for", row(rows, 3712).pace, "a vendor pays more")
+  check("sell list: the herb bag is read", row(rows, 2447).bag .. " " .. row(rows, 2447).qty, "4 14")
+  check("sell list: bound and grey things stay out", tostring((row(rows, 9999))) .. " " .. row(rows, 15000).qty, "nil 1")
+
+  -- the same list three days old: it counts as no list, so nothing is left out and the reason is given
+  WowfahPrices.at = time() - 3 * 86400
+  check("old list: it is not usable", tostring(ns.PricesUsable()) .. " " .. tostring((ns.SitePrice(765))), "false nil")
+  rows, priced = ns.PostRows()
+  check("old list: everything tradeable is listed all the same", ids(rows) .. " " .. tostring(priced), "765 2447 2589 3712 15000 false")
+  check("old list: the panel says why", ns.NoPricesWhy(), "The price list is 3 days old, so it is not used. Open wowfah Sync, then type /reload.")
+  local price, why, source = ns.GuessPrice(765)
+  check("old list: its figure is the last resort before a vendor floor, and is called old", price .. " " .. source .. " " .. tostring(why:match("3 days old") ~= nil), "120 old true")
+  WowfahPrices.g = { [15000] = { 4200, 2, 0 } }
+  price, why, source = ns.GuessPrice(15000)
+  check("old list: gear with only a guide figure gets it, as a rough one", price .. " " .. source .. " " .. tostring(why:match("about") ~= nil), "4200 old true")
+  WowfahPrices.g = nil
+  price, _, source = ns.GuessPrice(15000)
+  check("old list: with nothing at all, the vendor floor", source, "floor")
+  WowfahPrices.at = time() - 40 * 86400
+  check("old list: over a month old says nothing", ns.OldPrice(765), nil)
+  WowfahPrices.at = time() - 600
+  check("fresh list: nothing is called old", ns.OldPrice(765), nil)
+
+  -- the bags the game says there are
+  NUM_TOTAL_EQUIPPED_BAG_SLOTS = 7
+  bags[7] = { { itemID = 2447, stackCount = 6, quality = 1 } }
+  check("bags: a slot past the fifth is read when the game has one", row((ns.PostRows()), 2447).qty, 20)
+  NUM_TOTAL_EQUIPPED_BAG_SLOTS = nil
+
+  C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo, C_Item.GetItemInfo = keptSlots, keptInfo, keptGet
+  WowfahPrices = keptPrices
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

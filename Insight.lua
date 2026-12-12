@@ -101,6 +101,37 @@ function ns.SitePrice(itemID)
   return nil
 end
 
+-- How old the price list on this computer is (seconds), or nil when there is none.
+function ns.PricesAge()
+  local t = WowfahPrices
+  if type(t) ~= "table" or type(t.p) ~= "table" or type(t.at) ~= "number" or next(t.p) == nil then return nil end
+  return math.max(0, time() - t.at)
+end
+
+-- Can the price list be used right now: it is there, it is for this character's auction house, and it is fresh.
+-- A list that is there but too old must count as no list, or every item reads as "no price" and is left out.
+function ns.PricesUsable()
+  local age = ns.PricesAge()
+  if not age or age > 36 * 3600 then return false end
+  return not (ns.HouseMismatch and ns.HouseMismatch())
+end
+
+-- What an out-of-date list said, for when there is nothing better: -> price, days old, true when it is the guide
+-- figure and not a market price. Nothing from a list for another house, or one over a month old.
+function ns.OldPrice(itemID)
+  local age = ns.PricesAge()
+  if not age or age <= 36 * 3600 or age > 30 * 86400 then return nil end
+  if ns.HouseMismatch and ns.HouseMismatch() then return nil end
+  local t = WowfahPrices
+  local days = math.floor(age / 86400 + 0.5)
+  local p = t.p[itemID]
+  if type(p) == "number" and p > 0 then return p, days, false end
+  if type(p) == "table" and type(p[1]) == "number" and p[1] > 0 then return p[1], days, false end
+  local g = type(t.g) == "table" and t.g[itemID]
+  if type(g) == "table" and type(g[1]) == "number" and g[1] > 0 then return g[1], days, true end
+  return nil
+end
+
 -- A guide price from the Sync list for an item with no market price there: what it last went for on this auction
 -- house, or what similar items go for. -> price, kind (1 last recorded here, 2 similar items here), days since seen
 function ns.GuidePrice(itemID)
@@ -277,7 +308,9 @@ end
 function ns.BagItems(all)
   local list = {}
   if not (C_Container and C_Container.GetContainerNumSlots and C_Container.GetContainerItemInfo) then return list end
-  for bag = 0, 5 do
+  -- the backpack, every bag you carry and the reagent bag: as many as the game says there are, never fewer than six
+  local last = math.max(5, tonumber(NUM_TOTAL_EQUIPPED_BAG_SLOTS) or 0, (tonumber(NUM_BAG_SLOTS) or 4) + (tonumber(NUM_REAGENTBAG_SLOTS) or 1))
+  for bag = 0, last do
     local n = ns.Try(C_Container.GetContainerNumSlots, bag) or 0
     for slot = 1, n do
       local info = ns.Try(C_Container.GetContainerItemInfo, bag, slot)

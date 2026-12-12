@@ -2,6 +2,18 @@
 
 ## 1.4.0
 
+- Fixed: **things missing from the Sell list**. When the price list on your computer was more than a day and a half
+  old (wowfah Sync closed for a while), the addon still treated it as there, could not price anything from it, and
+  left out every white item: herbs, meat, ore, leather and the rest. An old list now counts as no list, so
+  everything you can trade is shown, and the panel says how old the list is.
+- Better: with a fresh list, the Sell list now shows **everything in your bags that can be traded**. What is worth
+  auctioning comes first; after it come the things with no market price and the things a vendor pays more for,
+  each saying which.
+- Fixed: **the price box staying empty** for gear and other items with nothing listed. When there is no live
+  listing, no market price and no record of yours, the addon now falls back on what the old price list said, called
+  old, and then on a vendor floor. If there is truly nothing, it says so and asks you to type a price.
+- Fixed: every bag you carry is read, however many the game gives you.
+- Fixed: a rare error when two gold changes were expected at once.
 - New: **collect auction mail in one press**. A button under the mailbox takes everything the auction house sent you:
   gold from sales, things you bought, and what expired or was cancelled. Mail from other players is left alone. It
   keeps one bag slot free and stops when your bags are full. Every mail is recorded in the ledger as before.
