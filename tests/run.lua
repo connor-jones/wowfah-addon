@@ -2122,5 +2122,31 @@ do
   WowfahPrices, WowfahLedgerDB.bank, WowfahLedgerDB.gold = keptPrices, keptBank, keptGold
 end
 
+-- ---- an item taken apart is recorded with its spell (for measured disenchant rates) ----
+do
+  local keptShare, keptInstant = WowfahLedgerDB.lootShare, C_Item.GetItemInfoInstant
+  WowfahLedgerDB.lootShare = true
+  WowfahLedgerDB.lootSrc, WowfahLedgerDB.lootItems = WowfahLedgerDB.lootSrc or {}, WowfahLedgerDB.lootItems or {}
+  C_Item.GetItemInfoInstant = function(name) if name == "Sentinel Cap" then return 15000 end end
+  fire("UNIT_SPELLCAST_SENT", "player", "Sentinel Cap", nil, 13262)
+  lootWindow = { { id = 10940, name = "Strange Dust", qty = 2, src = { "Item-0-0-0-0-15000-00000ABCDE", 2 } } }
+  fire("LOOT_CLOSED"); fire("LOOT_READY"); fire("LOOT_CLOSED")
+  local found
+  for k in pairs(WowfahLedgerDB.lootSrc) do if k:match("^i:15000:%d+:13262$") then found = k end end
+  check("taken apart: the source is the item, with the spell that did it", found ~= nil, true)
+  check("taken apart: what it gave is counted against it", found and WowfahLedgerDB.lootItems[found .. ":10940"], "1|2|0")
+  -- a container opened with no such spell is recorded as before, with no spell
+  now = now + 60
+  bagItems["0:1"] = 5523
+  C_Container.UseContainerItem(0, 1)
+  lootWindow = { { id = 5498, name = "Small Lustrous Pearl", qty = 1, src = { "Item-0-0-0-0-5523-00000ABCDF", 1 } } }
+  fire("LOOT_READY"); fire("LOOT_CLOSED")
+  local box
+  for k in pairs(WowfahLedgerDB.lootSrc) do if k:match("^i:5523:%d+:0$") then box = k end end
+  check("taken apart: a container keeps its plain record", box ~= nil, true)
+  lootWindow = {}
+  WowfahLedgerDB.lootShare, C_Item.GetItemInfoInstant = keptShare, keptInstant
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

@@ -7,6 +7,8 @@
   last two weeks. A character is counted once you have logged in on it; its bank once you have opened it.
 - New: **Farm**, a tab in the ledger. What this sitting's loot is worth as you pick it up: in total, zone by zone
   and by the hour, the things worth the most, and your best hour on record.
+- Better: with "Share what drops where" switched on, what you get from disenchanting an item is now recorded
+  against that item, so wowfah can publish measured disenchant results once enough players have shared them.
 - New: **/bagcheck** makes a short code to paste at wowfah.com/tools/bag-value, which prices your bags on your own
   auction house. The code holds item numbers and counts only. `/bagcheck bank` adds your bank.
 - Fixed: **things missing from the Sell list**. When the price list on your computer was more than a day and a half

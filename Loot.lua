@@ -75,6 +75,14 @@ local function spellName(id)
   return ns.Try(GetSpellInfo, id) or ""
 end
 
+-- spells that take an item apart: disenchanting, prospecting, milling
+local DESTROY = { [13262] = true, [31252] = true, [51005] = true }
+local function idByName(name)
+  local instant = (C_Item and C_Item.GetItemInfoInstant) or GetItemInfoInstant
+  local id = instant and name and name ~= "" and ns.Try(instant, name)
+  return type(id) == "number" and id > 0 and id or nil
+end
+
 -- one source (a creature, a node, a fishing zone, a container) on one map
 local function source(kind, id, spell, name, level, class, castName)
   local db = ns.db
@@ -135,8 +143,13 @@ local function readLoot()
       if not id then return false end
       key = source("o", id, cast and cast.spell or 0, cast and cast.target or "", 0, "", cast and cast.name or "")
     elseif kind == "Item" then
-      if not used then return false end
-      key = source("i", used.item, 0, "", 0, "", "")
+      -- an item taken apart (disenchanted, prospected, milled) is recorded with the spell, so what it gave can be
+      -- told from what a container held. The game names the item the spell was cast on; a container has no spell.
+      local apart = cast and DESTROY[cast.spell] and cast or nil
+      local item = used and used.item
+      if apart and apart.target ~= "" then item = idByName(apart.target) or item end
+      if not item then return false end
+      key = source("i", item, apart and apart.spell or 0, "", 0, "", apart and apart.name or "")
     end
     if key then
       markLooted(guid)
