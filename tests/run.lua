@@ -795,7 +795,7 @@ fire("PLAYER_REGEN_DISABLED")
 check("hidden in a fight", panel:IsShown(), false)
 fire("PLAYER_REGEN_ENABLED")
 check("back after it", panel:IsShown(), true)
-check("settings: one list for both screens", #ns.SETTINGS, 8)
+check("settings: one list for both screens", #ns.SETTINGS, 9)
 
 -- write the saved file the way the game would, for the website's parser tests
 local function dump(v, indent)
@@ -1856,6 +1856,140 @@ do
   ns.ShowListings(owner, "Silk Cloth", L)
   fire("AUCTION_HOUSE_CLOSED")
   check("listings: it goes when the auction house closes", panel:IsShown(), false)
+end
+
+-- ---- 1.4.0: held everywhere, item rules, how many to post, list import, list alerts, auction mail, the cancel queue ----
+do
+  local keptPrices, keptBank, keptLists, keptAt = WowfahPrices, WowfahLedgerDB.bank, WowfahLedgerDB.lists, WowfahLedgerDB.listAt
+  local keptSlots, keptInfo = C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo
+  C_Timer = C_Timer or {}
+  local realAfter = C_Timer.After
+  local timers = {}
+  C_Timer.After = function(_, fn) timers[#timers + 1] = fn end
+  local function runTimers(max) local n = 0; while #timers > 0 and n < (max or 50) do n = n + 1; table.remove(timers, 1)() end; return n end
+  WowfahPrices = { at = time() - 600, house = "EU PvP Horde", p = { [4306] = { 520, 480, 6, 500 }, [3860] = { 1090, 1000, 42 }, [2589] = { 20, 18, 900 } },
+    n = { [4306] = "Silk Cloth", [3860] = "Mithril Bar", [2589] = "Linen Cloth" } }
+
+  -- what you hold, on every character
+  C_Container.GetContainerNumSlots = function(bag) return bag == 0 and 1 or 0 end
+  C_Container.GetContainerItemInfo = function() return { itemID = 4306, stackCount = 12, quality = 1 } end
+  WowfahLedgerDB.bank = { chars = { ["Thrall-ForeverPvE1"] = { at = time(), free = { [4306] = 8 }, junk = {} },
+      ["Jaina-ForeverPvE1"] = { at = time(), free = { [4306] = 30 }, junk = {} } },
+    bags = { ["Jaina-ForeverPvE1"] = { at = time(), free = { [4306] = 5 } } }, account = { at = time(), free = { [4306] = 2 }, junk = {} } }
+  local list, total, away = ns.HeldEverywhere(4306)
+  check("held everywhere: bags, bank, account bank and the other character", total .. " " .. away .. " " .. #list, "57 45 4")
+  check("held everywhere: the other character's bags and bank are one figure", list[4].who .. " " .. list[4].qty, "Jaina 35")
+  check("held everywhere: the tooltip line", ns.HeldLine(4306), "57: 12 in bags, 8 in bank, 2 in account bank, 35 on Jaina")
+  check("held everywhere: nothing said when it is all in your bags", ns.HeldLine(3860), nil)
+  local function line(id, label) for _, l in ipairs(ns.ItemLines(id)) do if l[1] == label then return l[2] end end end
+  check("held everywhere: it is on the tooltip", line(4306, "You hold"), "57: 12 in bags, 8 in bank, 2 in account bank, 35 on Jaina")
+  ns.NoteBags()
+  check("held everywhere: this character's bags are remembered for the others", WowfahLedgerDB.bank.bags["Thrall-ForeverPvE1"].free[4306], 12)
+
+  -- a rule for one item
+  WowfahLedgerDB.rules, WowfahLedgerDB.sellPick = nil, "undercut"
+  check("rules: none to start with", ns.Rule(4306), nil)
+  check("rules: your usual pricing applies", tostring((ns.PickFor(4306))) .. " " .. tostring(select(2, ns.PickFor(4306))), "undercut false")
+  ns.RuleFloor(4306, 450)
+  check("rules: a price under the floor is held at it", table.concat({ tostring((ns.FloorPrice(4306, 300))), tostring(select(2, ns.FloorPrice(4306, 300))) }, " "), "450 true")
+  check("rules: a price over it is left alone", table.concat({ tostring((ns.FloorPrice(4306, 600))), tostring(select(2, ns.FloorPrice(4306, 600))) }, " "), "600 false")
+  check("rules: another item has no floor", (ns.FloorPrice(3860, 1)), 1)
+  check("rules: the item's own pricing steps through the named prices", ns.RulePickNext(4306) .. " " .. ns.RulePickNext(4306), "fast undercut")
+  check("rules: and it wins over your usual", tostring((ns.PickFor(4306))) .. " " .. tostring(select(2, ns.PickFor(4306))), "undercut true")
+  for _ = 1, 4 do ns.RulePickNext(4306) end
+  check("rules: after the last it follows your usual again", tostring(ns.Rule(4306).pick), "nil")
+  ns.RuleFloor(4306, nil)
+  check("rules: an empty rule is dropped", ns.Rule(4306), nil)
+  WowfahLedgerDB.sellPick = nil
+
+  -- how many to post
+  check("quantity: what sells while a long auction is up", table.concat({ ns.SuggestQty(4306, 100, 3) }, " "), "12 6")
+  check("quantity: fewer for a short one", (ns.SuggestQty(4306, 100, 1)), 3)
+  check("quantity: nothing said when all of it should sell", ns.SuggestQty(3860, 20, 3), nil)
+  check("quantity: nothing said for a single item", ns.SuggestQty(4306, 1, 3), nil)
+  check("quantity: nothing said without a sales figure", ns.SuggestQty(99999, 50, 3), nil)
+
+  -- lists from other addons
+  WowfahLedgerDB.lists, WowfahLedgerDB.listAt = { { name = "Shopping list", items = {} } }, 1
+  local added, missed, name = ns.ListImport('Raid mats^"Silk Cloth";;;;;;;;;^Mithril Bar^zzzz nothing')
+  check("import: an Auctionator list, with its name", added .. " " .. missed .. " " .. name, "2 1 Raid mats")
+  check("import: it is the list in view", ns.Lists()[select(2, ns.Lists())].items[1].id, 4306)
+  added, missed, name = ns.ListImport("group:Cloth,i:2589,i:4306")
+  check("import: a TradeSkillMaster group", added .. " " .. missed .. " " .. name, "2 0 Cloth")
+  check("import: rubbish is refused", select(2, ns.ListImport("^^")):match("^That does not look like") ~= nil, true)
+  check("import: nothing pasted is refused", select(2, ns.ListImport("  ")), "Paste a list first.")
+
+  -- a notice when a scan finds something on your lists cheap
+  WowfahLedgerDB.lists, WowfahLedgerDB.listAt = { { name = "Buy", items = { { id = 3860, qty = 10, name = "Mithril Bar" }, { id = 4306, qty = 5, name = "Silk Cloth" } } } }, 1
+  local read = { at = time(), items = { [3860] = { low = 900, qtyLow = 3, qty = 40 }, [4306] = { low = 300, qtyLow = 1, qty = 9 }, [2589] = { low = 1, qtyLow = 1, qty = 1 } } }
+  local alerts = ns.ListAlerts(read)
+  check("list alert: only what you still need and is a tenth under market", #alerts .. " " .. alerts[1].name .. " " .. alerts[1].off, "1 Mithril Bar 17")
+  local before = #chat
+  check("list alert: said once", ns.ScanAlerts(read), 1)
+  check("list alert: in chat, with the price", chat[#chat]:match("Mithril Bar at .- 17%% under") ~= nil and #chat == before + 1, true)
+  check("list alert: not again within the hour", ns.ScanAlerts(read), 0)
+  now = now + 3700
+  check("list alert: again after it", ns.ScanAlerts(read), 1)
+  WowfahLedgerDB.listAlert = false
+  now = now + 3700
+  check("list alert: never when switched off", ns.ScanAlerts(read), 0)
+  WowfahLedgerDB.listAlert = nil
+
+  -- collecting auction mail in one press
+  inbox = {
+    { subject = "Auction successful: Silk Cloth", money = 950, invoice = { type = "seller", name = "Silk Cloth", bid = 1000, buyout = 1000, deposit = 0, cut = 50, count = 2 } },
+    { subject = "Hello", sender = "Jaina", money = 500 },
+    { subject = "Auction won: Linen Cloth", item = { name = "Linen Cloth", count = 4, id = 2589 }, invoice = { type = "buyer", name = "Linen Cloth", bid = 80, buyout = 80, deposit = 0, cut = 0, count = 4 } },
+    { subject = "Auction expired: Mithril Bar", item = { name = "Mithril Bar", count = 3, id = 3860 } },
+  }
+  fire("MAIL_SHOW")
+  check("auction mail: only the auction house's are counted", (ns.AuctionMail()), 3)
+  check("auction mail: not without a click", select(2, ns.OpenAuctionMail()), "collecting mail needs a click")
+  C_Container.GetContainerNumFreeSlots = function() return 4 end
+  local stopped
+  check("auction mail: one press starts it", ns.OpenAuctionMail(true, function(_, why) stopped = why or stopped end), 3)
+  check("auction mail: a second press while it runs does nothing", select(2, ns.OpenAuctionMail(true)), "Already collecting.")
+  for _ = 1, 20 do if #timers == 0 then break end; fire("MAIL_INBOX_UPDATE"); runTimers(1) end
+  check("auction mail: everything of the auction house's is taken", (ns.AuctionMail()) .. " " .. tostring(stopped), "0 done")
+  check("auction mail: other people's mail is left alone", inbox[2].money, 500)
+  inbox = { { subject = "Auction expired: Mithril Bar", item = { name = "Mithril Bar", count = 3, id = 3860 } } }
+  fire("MAIL_INBOX_UPDATE")
+  C_Container.GetContainerNumFreeSlots = function(bag) return bag == 0 and 1 or 0 end
+  stopped = nil
+  ns.OpenAuctionMail(true, function(_, why) stopped = why or stopped end)
+  check("auction mail: it stops with a slot to spare when the bags are full", tostring(stopped) .. " " .. (ns.AuctionMail()), "Your bags are full. The rest stays in the mailbox. 1")
+  inbox = {}
+  fire("MAIL_CLOSED")
+  check("auction mail: none waiting says so", select(2, ns.OpenAuctionMail(true)), "No auction mail is waiting.")
+  C_Container.GetContainerNumFreeSlots = nil
+
+  -- cancelling the undercut ones, one press each
+  local cancels = {}
+  C_AuctionHouse.CancelAuction = function(id) cancels[#cancels + 1] = id end
+  C_AuctionHouse.CanCancelAuction = function(id) return id ~= 913 end
+  fire("AUCTION_HOUSE_CLOSED")
+  ns.ownedNow = { [911] = { id = 4306, name = "Silk Cloth", qty = 20, each = 500, left = 7200, key = { itemID = 4306 } },
+    [912] = { id = 4306, name = "Silk Cloth", qty = 5, each = 490, left = 7200, key = { itemID = 4306 } },
+    [913] = { id = 4306, name = "Silk Cloth", qty = 1, each = 495, left = 7200, key = { itemID = 4306 } },
+    [914] = { id = 3860, name = "Mithril Bar", qty = 5, each = 1000, left = 600, key = { itemID = 3860 } } }
+  local checked = ns._checked()
+  checked[4306], checked[3860] = { other = 480, at = time() }, { other = 1100, at = time() }
+  check("cancel queue: the beaten ones, and only those", #ns.CancelQueue(), 3)
+  check("cancel queue: not without a click", select(2, ns.CancelNext()), "cancelling needs a click")
+  local r, left = ns.CancelNext(true)
+  check("cancel queue: one press cancels one and says how many are left", r.auctionID .. " " .. left .. " " .. #cancels, "911 2 1")
+  r, left = ns.CancelNext(true)
+  check("cancel queue: the next press takes the next", r.auctionID .. " " .. left, "912 1")
+  r, left = ns.CancelNext(true)
+  check("cancel queue: one the game refuses is passed over, with why", tostring(r) .. " " .. tostring(left):sub(1, 21), "nil The game will not can")
+  check("cancel queue: and then there is nothing left", select(2, ns.CancelNext(true)), "Nothing is undercut. Press Check prices first.")
+  check("cancel queue: two auctions were cancelled, no more", #cancels, 2)
+  check("next key: it exists for a key binding", type(WowfahLedger_Next), "function")
+
+  ns.ownedNow = {}
+  C_Timer.After = realAfter
+  C_Container.GetContainerNumSlots, C_Container.GetContainerItemInfo = keptSlots, keptInfo
+  WowfahPrices, WowfahLedgerDB.bank, WowfahLedgerDB.lists, WowfahLedgerDB.listAt = keptPrices, keptBank, keptLists, keptAt
 end
 
 print(("%d passed, %d failed"):format(passed, failed))

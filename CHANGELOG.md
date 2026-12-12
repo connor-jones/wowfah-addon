@@ -1,5 +1,28 @@
 # Changelog
 
+## 1.4.0
+
+- New: **collect auction mail in one press**. A button under the mailbox takes everything the auction house sent you:
+  gold from sales, things you bought, and what expired or was cancelled. Mail from other players is left alone. It
+  keeps one bag slot free and stops when your bags are full. Every mail is recorded in the ledger as before.
+- New: **cancel the undercut ones, one press each**. On My auctions, after Check prices, "Cancel next undercut"
+  cancels the next beaten auction and says how many are left. The game cancels one auction for each press, so this
+  is one press each, without hunting for the row.
+- New: **one key for the next thing**. In the game's key bindings (AddOns, wowfah) you can set a key that posts the
+  item in the Sell box, or cancels the next undercut auction on My auctions. One press, one auction.
+- New: **a rule for one item**. In the Sell box, "Least" keeps the price in the box as the least you will take for
+  that item: you are never offered less for it again. "Pricing" gives the item its own pricing (Sell fast, Undercut,
+  Match, Market or Hold out) whatever your usual pricing is.
+- New: **what you hold on every character**. The tooltip says how many of an item are in your bank, the account
+  bank and on your other characters, as each was last seen. Nothing is said when it is all in your bags.
+- New: **how many should sell**. When you hold more than sells while the auction is up, the Sell box says about how
+  many should sell and that the rest may come back.
+- New: **bring your lists**. `/wowfah import` opens a box to paste a shopping list from Auctionator or a
+  TradeSkillMaster group, which becomes a new list.
+- New: **a notice when something on your lists is cheap**. When a scan finds an item you still need at a tenth or
+  more under the market price, the addon says so in chat with a sound, once an hour for each item. It can be
+  switched off in Settings.
+
 ## 1.3.1
 
 - Fixed: **weapons and armour got no live listings** on the Sell page ("The game has not answered"). The game only

@@ -33,6 +33,8 @@ function ns.ItemLines(itemID)
     local label, text = ns.VerdictLine(itemID)
     if label then out[#out + 1] = { label, text } end
   end
+  local held = ns.HeldLine and ns.HeldLine(itemID)
+  if held then out[#out + 1] = { "You hold", held } end
   local record = ns.RecordLine(itemID)
   if record then out[#out + 1] = { "Your record", record } end
   local mine, got, of = ns.OwnSellThrough(itemID)

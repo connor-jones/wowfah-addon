@@ -38,11 +38,11 @@ A tab at the bottom of the auction house window, beside the game's own, with fiv
   Refresh button.
 - **Lists:** up to six shopping lists, priced with one request and again twice a minute while open. It counts what
   you already hold in your bags and bank, and Buy next walks the list.
-- **My auctions:** what has sold, what has been undercut and the price to relist at. One press cancels one auction.
+- **My auctions:** what has sold, what has been undercut and the price to relist at. One press cancels one auction, and "Cancel next undercut" walks down the beaten ones a press at a time.
 - **Deals:** Scan the auction house reads every auction on your house (the game allows it every 15 minutes) and
   lists what is on sale at least a fifth under the market price on things that sell every day.
 
-Nothing is posted, bought or cancelled unless you press the button for it: one press, one action. Reading prices is
+Nothing is posted, bought or cancelled unless you press the button for it: one press, one action. The one thing that runs on from a single press is collecting auction mail at the mailbox. Reading prices is
 the only thing the addon does by itself. Scans and bank contents stay on your computer, and sellers' names are never
 kept.
 

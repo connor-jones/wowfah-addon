@@ -382,7 +382,15 @@ SlashCmdList["WOWFAH"] = function(msg)
   elseif msg == "guild on" or msg == "guild off" then
     ns.db.guildReply = (msg == "guild on")
     ns.Print("Answering price questions in guild chat is now " .. (ns.db.guildReply and "on. Guild members ask with a question mark and an item link." or "off."))
+  elseif msg == "import" or msg:match("^import ") then
+    local text = raw:match("^%a+%s+(.+)$")
+    if text then
+      local added, missed, name = ns.ListImport(text)
+      ns.Print(added and string.format("Made the list %s with %d line%s%s.", name, added, added == 1 and "" or "s",
+        missed > 0 and (", " .. missed .. " not recognised") or "") or tostring(missed))
+    elseif ns.ShowImport then ns.ShowImport() end
   elseif msg == "help" then
+    ns.Print("/wowfah import (bring a shopping list from Auctionator or TradeSkillMaster)")
     ns.Print("/wowfah (open the ledger), /wowfah overlay (the gold panel), /wowfah gold (gold in and out, in chat), /wowfah post (the posting list at the auction house), /wowfah goal 50 (a daily gold target), /wowfah price <name or link> (look an item up), /sync (save and upload with the wowfah Sync app), /wowfah bags (what your bags are worth), /wowfah crafts (profit for the open profession), /wowfah guild on|off (answer price questions in guild chat), /wowfah export (manual upload code), /wowfah path, /wowfah share on|off, /wowfah loot on|off, /wowfah minimap, /wowfah debug")
   else
     if ns.ToggleUI then ns.ToggleUI() end

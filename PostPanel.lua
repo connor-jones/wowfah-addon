@@ -362,15 +362,24 @@ local function sellFill(box, ladder, w)
   box.qty:SetText(tostring(kept and math.max(1, math.min(kept, box.can)) or box.can))
   -- the pricing you pressed last is used for every item it can be worked out for; otherwise the suggestion
   local usual
-  for _, pick in ipairs(box.picks_) do if pick.key == ns.db.sellPick and pick.price then usual = pick end end
-  setPrice(box, usual and usual.price or s and s.price or 0)
+  local wantPick, own = ns.db.sellPick, false
+  if ns.PickFor then wantPick, own = ns.PickFor(id) end
+  for _, pick in ipairs(box.picks_) do if pick.key == wantPick and pick.price then usual = pick end end
+  local asked, raised = usual and usual.price or s and s.price or 0, false
+  if ns.FloorPrice then asked, raised = ns.FloorPrice(id, asked) end       -- never under the least you set for this item
+  setPrice(box, asked)
+  if box.paintRule then pcall(box.paintRule) end
   if not ns.db.sellLength then box.duration = s and s.duration or 3 end      -- a length you have chosen stays, for every item
   local notes = {}
   if silent then notes[#notes + 1] = "|cffd4a44cWithout the live listings this is a guide.|r" end
   if ladder.versions == "other" then notes[#notes + 1] = "|cffd4a44cOnly other versions of this item are listed, so their prices are a guide.|r" end
-  if usual then notes[#notes + 1] = usual.label .. ", your usual pricing: " .. usual.why .. "."
+  if usual then notes[#notes + 1] = usual.label .. (own and ", your pricing for this item: " or ", your usual pricing: ") .. usual.why .. "."
   elseif s then notes[#notes + 1] = (s.guess and "|cffd4a44cA guide, not a live price:|r " or "Price: ") .. s.why .. "." end
-  if not usual and ns.db.sellPick and s then notes[#notes + 1] = "Your usual pricing has nothing to work from here." end
+  if not usual and wantPick and s then notes[#notes + 1] = "Your usual pricing has nothing to work from here." end
+  if raised then notes[#notes + 1] = "|cffd4a44cHeld at " .. ns.Coins(asked) .. ", the least you set for this item.|r" end
+  local fits, sold = nil, nil
+  if ns.SuggestQty then fits, sold = ns.SuggestQty(id, box.can, box.duration) end
+  if fits then notes[#notes + 1] = string.format("About %s sell a day, so about %d should sell while this is up; the rest may come back.", tostring(sold), fits) end
   if usual then
     local vendor = ns.VendorPrice(id)
     s = { vendorBetter = vendor and usual.price * ns.Keep() <= vendor and vendor or nil }
@@ -632,6 +641,44 @@ function ns.BuildSell(page)
     else box.status:SetText(why or "Nothing was posted.") end
   end, true)
   box.post:SetPoint("BOTTOMLEFT", 8, 8)
+  ns._sellBox, ns._postClick = box, function() if box.post.onClick then box.post.onClick(box.post) end end
+
+  -- a rule for this one item: the least you will take for it, and the pricing it always gets
+  box.floor = ns.Button(box, "Least: none", 124, function()
+    local id = box.item and box.item.id
+    if not id then return end
+    local rule = ns.Rule(id)
+    if rule and rule.floor then
+      ns.RuleFloor(id, nil)
+      box.status:SetText("The least you take for this item is no longer set.")
+    else
+      local now = priceOf(box)
+      if now < 1 then box.status:SetText("Set a price first, then press this to make it the least you take."); return end
+      ns.RuleFloor(id, now)
+      box.status:SetText("You will never be offered less than " .. ns.Coins(now) .. " for this item. Press again to remove.")
+    end
+    pcall(box.paintRule)
+  end)
+  box.floor:SetHeight(18)
+  box.floor:SetPoint("TOPRIGHT", -122, -9)
+  box.rulePick = ns.Button(box, "Pricing: usual", 124, function()
+    local id = box.item and box.item.id
+    if not id then return end
+    local key = ns.RulePickNext(id)
+    box.status:SetText(key and ("This item is always priced with " .. ns.PICK_LABEL[key] .. ". Press again for the next.")
+      or "This item follows your usual pricing again.")
+    pcall(box.paintRule)
+    if box.item then ns.SellPick(page, box.item, true) end
+  end)
+  box.rulePick:SetHeight(18)
+  box.rulePick:SetPoint("TOPRIGHT", -122, -29)
+  function box.paintRule()
+    local rule = box.item and ns.Rule(box.item.id)
+    box.floor.label:SetText(rule and rule.floor and ("Least: " .. ns.Coins(rule.floor)) or "Least: none")
+    box.rulePick.label:SetText("Pricing: " .. (rule and rule.pick and ns.PICK_LABEL[rule.pick] or "usual"))
+    ns.SetBorder(box.floor, rule and rule.floor and C.brass or C.line)
+    ns.SetBorder(box.rulePick, rule and rule.pick and C.brass or C.line)
+  end
   local open = ns.Button(box, "Open in the Sell tab", 150, function() if box.item then pcall(offer, box.item) end end)
   open:SetPoint("LEFT", box.post, "RIGHT", 8, 0)
   box.status = ns.Text(box, "small", C.brass)

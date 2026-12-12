@@ -62,6 +62,7 @@ local function finish()
   last = { at = time(), auctions = s.n, items = s.items }
   for id, it in pairs(s.items) do ns.NoteLive(id, math.ceil(it.low), it.qty) end
   if ns.db and ns.db.debug then ns.db.debug.lastScan = time() .. " " .. s.n end
+  if ns.ScanAlerts then pcall(ns.ScanAlerts, last) end      -- something on your lists is cheap: say so
   if s.done then pcall(s.done, last) end
 end
 

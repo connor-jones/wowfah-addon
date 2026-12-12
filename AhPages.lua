@@ -195,6 +195,26 @@ local function buildMine(page)
     f.status:SetText(n > 0 and ("Looking up " .. n .. " item" .. (n == 1 and "" or "s")) or "Nothing to look up.")
   end, true)
   f.check:SetPoint("BOTTOMRIGHT", -8, 6)
+  -- the undercut ones, one press each: the game cancels one auction for each press, so this walks down the list
+  local function nextOne()
+    local r, left = ns.CancelNext(true)
+    if r then
+      gone[r.auctionID] = true
+      f.status:SetText("Cancelled " .. r.name .. ". " .. (left > 0 and (left .. " more undercut: press again.") or "That was the last undercut one."))
+    else
+      f.status:SetText(tostring(left))
+    end
+    pcall(f.paint)
+  end
+  f.cancelNext = ns.Button(f, "Cancel next undercut", 160, nextOne)
+  f.cancelNext:SetPoint("RIGHT", f.check, "LEFT", -8, 0)
+  ns._mineNext = function() if f:IsShown() then nextOne() end end
+  local paint = f.paint
+  function f.paint()
+    paint()
+    local n = #ns.CancelQueue()
+    f.cancelNext.label:SetText(n > 0 and ("Cancel next undercut (" .. n .. ")") or "Cancel next undercut")
+  end
   return f
 end
 

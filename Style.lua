@@ -92,6 +92,7 @@ function ns.Button(parent, label, width, onClick, primary)
     if not primary then t:SetTextColor(C.text[1], C.text[2], C.text[3]) end
   end)
   b:SetScript("OnClick", onClick)
+  b.onClick = onClick              -- so a key binding can press it (Extras.lua)
   return b
 end
 
@@ -133,6 +134,8 @@ ns.SETTINGS = {
     get = function() return ns.db.postPanel ~= false end, set = function(on) if ns.ShowPostPanel then ns.ShowPostPanel(on) end end },
   { label = "A sound and a notice when one of my auctions sells",
     get = function() return ns.db.soldAlert ~= false end, set = function(on) ns.db.soldAlert = on end },
+  { label = "A sound and a notice when a scan finds something on my lists cheap",
+    get = function() return ns.db.listAlert ~= false end, set = function(on) ns.db.listAlert = on end },
   { label = "Show the wowfah button on the minimap",
     get = function() return not (ns.db.minimap and ns.db.minimap.hide) end,
     set = function(on) if ns.ShowMinimapButton then ns.ShowMinimapButton(on) end end },

@@ -5,4 +5,7 @@
   <Binding name="WOWFAH_LEDGER" category="ADDONS">
     WowfahLedger_Toggle()
   </Binding>
+  <Binding name="WOWFAH_NEXT" category="ADDONS">
+    WowfahLedger_Next()
+  </Binding>
 </Bindings>
