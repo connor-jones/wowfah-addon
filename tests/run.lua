@@ -2148,5 +2148,47 @@ do
   WowfahLedgerDB.lootShare, C_Item.GetItemInfoInstant = keptShare, keptInstant
 end
 
+
+-- ---- the game's other languages: every line has all six, with the same named parts, and English is untouched ----
+do
+  local words, columns = ns._words, ns._wordColumns
+  local bad, n = {}, 0
+  local function names(text)
+    local got = {}
+    for name in text:gmatch("{(%w+)}") do got[#got + 1] = name end
+    table.sort(got)
+    return table.concat(got, ",")
+  end
+  for key, row in pairs(words) do
+    n = n + 1
+    if #row ~= 6 then bad[#bad + 1] = key .. ": not six" end
+    for i = 1, 6 do
+      local text = row[i]
+      if type(text) ~= "string" or text == "" then bad[#bad + 1] = key .. ": empty " .. i
+      elseif names(text) ~= names(key) then bad[#bad + 1] = key .. ": parts differ in " .. i
+      elseif text:find("|", 1, true) or text:find("\n", 1, true) then bad[#bad + 1] = key .. ": a game escape in " .. i end
+    end
+  end
+  check("languages: every line is complete", table.concat(bad, "; "), "")
+  check("languages: there are lines to check", n > 40, true)
+  check("languages: English is the text itself", ns.T("{n} sold", { n = 5 }), "5 sold")
+  check("languages: an unknown line comes back as written", ns.L["No such line"], "No such line")
+  check("languages: a part that was not given stays", ns.T("{n} on {who}", { n = 2 }), "2 on {who}")
+  check("languages: a part with a percent sign or a colour is not read as a pattern", ns.T("{price} each", { price = "|cffffd1001%g|r" }), "|cffffd1001%g|r each")
+  local english = ns.Ago(now - 7200)
+  ns.SetLocale("deDE")
+  check("languages: German", ns.T("{n} sold", { n = 5 }) .. " / " .. ns.L["Market price"] .. " / " .. ns.Ago(now - 7200), "5 verkauft / Marktpreis / vor 2 Std.")
+  check("languages: German week line", ns.WeekText(-4), "diese Woche 4 % niedriger")
+  ns.SetLocale("koKR")
+  check("languages: Korean puts the parts in its own order", ns.T("{got} of {of} sold, {pct}%", { got = 3, of = 8, pct = 37 }), "8개 중 3개 판매, 37%")
+  ns.SetLocale("esMX")
+  check("languages: Mexican Spanish uses the Spanish lines", ns.L["Market price"], "Precio de mercado")
+  ns.SetLocale("ruRU")
+  check("languages: a language with no lines is English", ns.L["Market price"] .. " / " .. ns.locale, "Market price / enUS")
+  ns.SetLocale("enUS")
+  check("languages: back to English", ns.Ago(now - 7200), english)
+  check("languages: every language named has a column", (function() for _, c in pairs(columns) do if c < 1 or c > 6 then return false end end return true end)(), true)
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

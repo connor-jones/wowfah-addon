@@ -2,6 +2,8 @@
 
 ## 1.4.0
 
+- New: **item tooltips in your game's language**. The wowfah lines on a tooltip are now in German, French, Spanish,
+  Brazilian Portuguese, Korean or Traditional Chinese when the game is. The windows are still in English.
 - New: **Worth**, a tab in the ledger. Everything you have on every character: gold, and what the tradeable things
   in each character's bags and bank would leave you, with the account bank. Under it, your gold day by day for the
   last two weeks. A character is counted once you have logged in on it; its bank once you have opened it.

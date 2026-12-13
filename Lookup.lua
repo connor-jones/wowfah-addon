@@ -68,8 +68,8 @@ end
 
 function ns.WeekText(pct)
   if not pct then return nil end
-  if pct == 0 then return "level this week" end
-  return (pct > 0 and "up " or "down ") .. math.abs(pct) .. "% this week"
+  if pct == 0 then return ns.L["level this week"] end
+  return ns.T(pct > 0 and "up {pct}% this week" or "down {pct}% this week", { pct = math.abs(pct) })
 end
 
 -- the daily market prices the Sync app left for your own items, oldest first (nil for everything else)

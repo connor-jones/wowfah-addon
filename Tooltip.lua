@@ -4,43 +4,42 @@
 local _, ns = ...
 
 local function each(copper, when, count)
-  local s = ns.Coins(copper)
-  if count then s = s .. " each (" .. count .. ")" end
+  local s = count and ns.T("{price} each ({count})", { price = ns.Coins(copper), count = count }) or ns.Coins(copper)
   if when then s = s .. ", " .. ns.Ago(when) end
   return s
 end
 
 -- the lines for one item: { { label, text }, ... }. Empty when there is nothing of yours to say about it.
 function ns.ItemLines(itemID)
-  local out = {}
+  local out, L, T = {}, ns.L, ns.T
   if not (ns.db and itemID and itemID > 0) then return out end
   local s = ns.ItemStats(itemID)
-  if s and s.soldQty > 0 then out[#out + 1] = { "You sold", each(s.soldGross / s.soldQty, nil, s.soldQty .. " sold") } end
-  if s and s.boughtQty > 0 then out[#out + 1] = { "You paid", each(s.boughtGross / s.boughtQty, nil, s.boughtQty .. " bought") } end
+  if s and s.soldQty > 0 then out[#out + 1] = { L["You sold"], each(s.soldGross / s.soldQty, nil, T("{n} sold", { n = s.soldQty })) } end
+  if s and s.boughtQty > 0 then out[#out + 1] = { L["You paid"], each(s.boughtGross / s.boughtQty, nil, T("{n} bought", { n = s.boughtQty })) } end
   local low, at = ns.LastSeen(itemID)
-  if low then out[#out + 1] = { "Lowest you saw", each(low, at) } end
+  if low then out[#out + 1] = { L["Lowest you saw"], each(low, at) } end
   local site, siteAt, lowest, sold = ns.SitePrice(itemID)
   if site then
-    out[#out + 1] = { "Market price", each(site, siteAt) }
-    if lowest and lowest > 0 and lowest ~= site then out[#out + 1] = { "Lowest listed", ns.Coins(lowest) } end
-    if sold and sold > 0 then out[#out + 1] = { "Sold a day", "about " .. sold } end
+    out[#out + 1] = { L["Market price"], each(site, siteAt) }
+    if lowest and lowest > 0 and lowest ~= site then out[#out + 1] = { L["Lowest listed"], ns.Coins(lowest) } end
+    if sold and sold > 0 then out[#out + 1] = { L["Sold a day"], T("about {n}", { n = sold }) } end
     local through, listed = ns.SellThrough(itemID)
-    if through then out[#out + 1] = { "Sell-through", "about " .. through .. "%, " .. listed .. " listed" } end
+    if through then out[#out + 1] = { L["Sell-through"], T("about {pct}%, {n} listed", { pct = through, n = listed }) } end
     local week = ns.WeekText and ns.WeekText((ns.WeekChange(itemID)))
-    if week then out[#out + 1] = { "Price", week } end
+    if week then out[#out + 1] = { L["Price"], week } end
     local _, lo, hi = ns.PriceHistory(itemID)
-    if lo then out[#out + 1] = { "14 days", ns.Coins(lo) .. " to " .. ns.Coins(hi) } end
+    if lo then out[#out + 1] = { L["14 days"], T("{lo} to {hi}", { lo = ns.Coins(lo), hi = ns.Coins(hi) }) } end
     local label, text = ns.VerdictLine(itemID)
     if label then out[#out + 1] = { label, text } end
   end
   local held = ns.HeldLine and ns.HeldLine(itemID)
-  if held then out[#out + 1] = { "You hold", held } end
+  if held then out[#out + 1] = { L["You hold"], held } end
   local record = ns.RecordLine(itemID)
-  if record then out[#out + 1] = { "Your record", record } end
+  if record then out[#out + 1] = { L["Your record"], record } end
   local mine, got, of = ns.OwnSellThrough(itemID)
-  if mine then out[#out + 1] = { "Your sell-through", got .. " of " .. of .. " sold, " .. mine .. "%" } end
+  if mine then out[#out + 1] = { L["Your sell-through"], T("{got} of {of} sold, {pct}%", { got = got, of = of, pct = mine }) } end
   local profit = ns.ProfitEach(itemID)
-  if profit then out[#out + 1] = { profit >= 0 and "Your profit" or "Your loss", ns.Coins(math.abs(profit)) .. " each after the cut" } end
+  if profit then out[#out + 1] = { profit >= 0 and L["Your profit"] or L["Your loss"], T("{price} each after the cut", { price = ns.Coins(math.abs(profit)) }) } end
   return out
 end
 

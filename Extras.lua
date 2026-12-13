@@ -63,8 +63,9 @@ function ns.HeldLine(id)
   if away == 0 then return nil end
   local parts = {}
   for i, h in ipairs(list) do
-    if i > 4 then parts[#parts + 1] = "more"; break end
-    parts[#parts + 1] = h.qty .. " " .. (h.who == "bags" and "in bags" or (h.who == "bank" or h.who == "account bank") and ("in " .. h.who) or ("on " .. h.who))
+    if i > 4 then parts[#parts + 1] = ns.L["more"]; break end
+    local place = h.who == "bags" and "{n} in bags" or h.who == "bank" and "{n} in bank" or h.who == "account bank" and "{n} in account bank" or "{n} on {who}"
+    parts[#parts + 1] = ns.T(place, { n = h.qty, who = h.who })
   end
   return total .. ": " .. table.concat(parts, ", ")
 end

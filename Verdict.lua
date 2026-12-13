@@ -7,9 +7,9 @@ local _, ns = ...
 -- how quickly it sells, in a few words
 function ns.Pace(sold)
   if type(sold) ~= "number" then return nil end
-  if sold >= 20 then return "sells fast" end
-  if sold >= 1 then return "about " .. math.floor(sold + 0.5) .. " sell a day" end
-  return "rarely sells"
+  if sold >= 20 then return ns.L["sells fast"] end
+  if sold >= 1 then return ns.T("about {n} sell a day", { n = math.floor(sold + 0.5) }) end
+  return ns.L["rarely sells"]
 end
 
 -- Sell-through: of what was on offer in a day, the share that sold. Sales a day are the site's estimate (the game
@@ -59,18 +59,19 @@ function ns.VerdictLine(itemID)
   if not (v and v.market) then return nil end       -- with no market price there is no choice to advise on
   if v.best == "auction" then
     local pace = ns.Pace(v.sold)
-    return "Best: auction", "you keep " .. ns.Coins(v.auction) .. " each" .. (pace and (", " .. pace) or "")
+    return ns.L["Best: auction"], ns.T("you keep {price} each", { price = ns.Coins(v.auction) }) .. (pace and (", " .. pace) or "")
   end
-  return "Best: vendor", ns.Coins(v.vendor) .. " each" .. (v.slow and ", it rarely sells at auction" or (", auction leaves " .. ns.Coins(v.auction)))
+  return ns.L["Best: vendor"], ns.T("{price} each", { price = ns.Coins(v.vendor) }) .. ", "
+    .. (v.slow and ns.L["it rarely sells at auction"] or ns.T("auction leaves {price}", { price = ns.Coins(v.auction) }))
 end
 
 -- your own record with an item, in one line: "posted 8, sold 3, 2 came back"
 function ns.RecordLine(itemID)
   local s = ns.ItemStats(itemID)
   if not (s and (s.nPosted or 0) > 0) then return nil end
-  local parts = { "posted " .. s.nPosted, "sold " .. s.nSales }
-  if (s.nFailed or 0) > 0 then parts[#parts + 1] = s.nFailed .. " came back" end
-  if (s.lost or 0) > 0 then parts[#parts + 1] = ns.Coins(s.lost) .. " in deposits lost" end
+  local parts = { ns.T("posted {n}", { n = s.nPosted }), ns.T("sold {n}", { n = s.nSales }) }
+  if (s.nFailed or 0) > 0 then parts[#parts + 1] = ns.T("{n} came back", { n = s.nFailed }) end
+  if (s.lost or 0) > 0 then parts[#parts + 1] = ns.T("{price} in deposits lost", { price = ns.Coins(s.lost) }) end
   return table.concat(parts, ", ")
 end
 

@@ -169,17 +169,17 @@ end
 -- ---- how long ago, in a few characters ----
 function ns.Ago(ts)
   local s = math.max(0, time() - (ts or 0))
-  if s < 90 then return "just now" end
-  if s < 3600 then return math.floor(s / 60) .. " min ago" end
-  if s < 2 * 86400 then return math.floor(s / 3600) .. " h ago" end
-  return math.floor(s / 86400) .. " days ago"
+  if s < 90 then return ns.L["just now"] end
+  if s < 3600 then return ns.T("{n} min ago", { n = math.floor(s / 60) }) end
+  if s < 2 * 86400 then return ns.T("{n} h ago", { n = math.floor(s / 3600) }) end
+  return ns.T("{n} days ago", { n = math.floor(s / 86400) })
 end
 
 -- the same to the second, for prices read a moment ago
 function ns.AgoShort(ts)
   local s = math.max(0, time() - (ts or 0))
-  if s < 2 then return "just now" end
-  if s < 90 then return s .. "s ago" end
+  if s < 2 then return ns.L["just now"] end
+  if s < 90 then return ns.T("{n}s ago", { n = s }) end
   return ns.Ago(ts)
 end
 
