@@ -459,11 +459,12 @@ ns.On("AUCTION_HOUSE_THROTTLED_SYSTEM_READY", function() pump() end)
 
 -- done(ladder or nil, { id, key }) once the game answers or gives up. fresh: the item is on screen already and only
 -- wants its listings brought up to date.
-function ns.LookKey(id, key, done, fresh)
+function ns.LookKey(id, key, done, fresh, version)
   if not (C_AuctionHouse and C_AuctionHouse.SendSearchQuery and id and done) then return false end
   key = key or (C_AuctionHouse.MakeItemKey and ns.Try(C_AuctionHouse.MakeItemKey, id))
   if type(key) ~= "table" then return false end
-  line[#line + 1] = { id = id, key = key, done = done, fresh = fresh and true or nil }
+  -- version: for gear, answer with listings of this very version (suffix) when there are any; ladder.versions says which
+  line[#line + 1] = { id = id, key = key, done = done, fresh = fresh and true or nil, version = version and true or nil }
   pump()
   return true
 end
@@ -545,7 +546,11 @@ ns.On("COMMODITY_SEARCH_RESULTS_UPDATED", function(itemID)
 end)
 ns.On("ITEM_SEARCH_RESULTS_UPDATED", function(itemKey)
   if busy and type(itemKey) == "table" and itemKey.itemID == busy.id then
-    finish(ns.Ladder(busy.gear and readGear(busy.plain, itemKey, busy.key) or readItems(itemKey)), false)
+    local rows, versions = busy.gear and readGear(busy.plain, itemKey, busy.key) or readItems(itemKey), nil
+    if busy.gear and busy.version then rows, versions = ns.SameVersion(rows, busy.key.itemSuffix) end
+    local ladder = ns.Ladder(rows)
+    if ladder then ladder.versions = versions end
+    finish(ladder, false)
   end
 end)
 

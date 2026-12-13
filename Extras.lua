@@ -145,13 +145,20 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Auctionator: "List name^term^term" (a term may be "Name";more;fields). TradeSkillMaster: "i:123,i:456".
 -- -> lines added, lines that could not be matched, the list's name; or nil and why
+local IMPORT_CHARS, IMPORT_LINES = 8000, 60
 function ns.ListImport(text)
-  text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  -- pasted text is anybody's: it is cut to a length no real list needs before anything reads it, and no more lines
+  -- are taken from it than a list holds
+  text = tostring(text or ""):sub(1, IMPORT_CHARS):match("^%s*(.*)$") or ""
+  text = text:match("^(.*%S)") or ""
   if text == "" then return nil, "Paste a list first." end
   local name, ids, terms = "Imported", {}, {}
   if text:find("i:%d") then
     name = text:match("^group:([^,]+)") or name
-    for id in text:gmatch("i:(%d+)") do ids[#ids + 1] = tonumber(id) end
+    for id in text:gmatch("i:(%d+)") do
+      id = tonumber(id)
+      if id and id >= 1 and id < 2147483648 and #ids < IMPORT_LINES then ids[#ids + 1] = id end
+    end
   else
     local line = text:match("^[^\r\n]+") or text
     local first = true
@@ -160,8 +167,9 @@ function ns.ListImport(text)
         first = false
         if part ~= "" then name = part end
       else
-        local term = (part:match("^([^;]*)") or part):gsub('"', ""):gsub("^%s+", ""):gsub("%s+$", "")
-        if term ~= "" then terms[#terms + 1] = term end
+        local term = (part:match("^([^;]*)") or part):gsub('"', ""):sub(1, 80)
+        term = term:match("^%s*(.*%S)") or ""
+        if term ~= "" and #terms < IMPORT_LINES then terms[#terms + 1] = term end
       end
     end
   end
@@ -258,7 +266,7 @@ function ns.AuctionMail()
   if not read then return 0 end
   for i = 1, (ns.Try(GetInboxNumItems) or 0) do
     local m = read(i)
-    if m and m.kind and m.holds then n = n + 1; at = i end
+    if m and m.kind and m.holds and (m.cod or 0) == 0 then n = n + 1; at = i end
   end
   return n, at
 end
@@ -277,6 +285,7 @@ local function openStep()
   if r.last == left then r.tries = r.tries + 1 else r.tries, r.last = 0, left end
   if r.tries > 12 then return finishOpen("The mailbox stopped answering. Press it again in a moment.") end
   local m = ns._mail.readMail(at)
+  if m and (m.cod or 0) > 0 then return finishOpen("done") end      -- never a mail that asks for payment on delivery
   if m and (r.tries == 0 or r.tries % 3 == 0) then                -- ask once, then wait for the mailbox before asking again
     if m.money > 0 then
       TakeInboxMoney(at)
@@ -288,7 +297,8 @@ local function openStep()
     end
   end
   if r.tick then pcall(r.tick, r.taken) end
-  if C_Timer and C_Timer.After then C_Timer.After(0.35, function() pcall(openStep) end) else finishOpen("done") end
+  -- the timer belongs to this run: one left over from a run that ended must not join the next
+  if C_Timer and C_Timer.After then C_Timer.After(0.35, function() if run == r then pcall(openStep) end end) else finishOpen("done") end
 end
 
 -- Collect every auction mail: sold, bought, expired and cancelled. Other mail is left alone. Only from a click.
@@ -329,6 +339,7 @@ ns.On("MAIL_INBOX_UPDATE", function() pcall(showMailButton) end)
 -- ---------------------------------------------------------------------------------------------
 -- cancelling the undercut ones, one press each
 -- ---------------------------------------------------------------------------------------------
+local CHECK_FRESH = 600
 local cancelled = {}        -- auction id -> when, until the game's own list drops it
 ns._cancelled = function() return cancelled end
 
@@ -336,7 +347,9 @@ ns._cancelled = function() return cancelled end
 function ns.CancelQueue()
   local out = {}
   for _, r in ipairs(ns.MyAuctionRows and ns.MyAuctionRows() or {}) do
-    if r.state == "beaten" and not cancelled[r.auctionID] then out[#out + 1] = r end
+    -- only on a check made in the last ten minutes, and never an auction somebody has bid on (cancelling that costs gold)
+    if r.state == "beaten" and not cancelled[r.auctionID] and (r.bid or 0) == 0
+      and r.checkedAt and time() - r.checkedAt <= CHECK_FRESH then out[#out + 1] = r end
   end
   return out
 end
@@ -359,7 +372,8 @@ ns.On("AUCTION_HOUSE_CLOSED", function() cancelled = {} end)
 
 -- one key for the next thing: post what is in the Sell box, or cancel the next undercut auction
 function WowfahLedger_Next()
-  if ns._sellBox and ns._sellBox:IsShown() and ns._postClick then return ns._postClick() end
+  -- IsVisible, not IsShown: a page behind another tab is still "shown", and the key must only act on what is in view
+  if ns._sellBox and ns._sellBox:IsVisible() and ns._postClick then return ns._postClick() end
   if ns._mineNext then return ns._mineNext() end
 end
 -- ---------------------------------------------------------------------------------------------
@@ -435,7 +449,7 @@ function ns.ShowBagCode(withBank)
     codeFrame = f
   end
   codeFrame.box:SetText(code)
-  codeFrame.note:SetText(string.format("%d kind%s of item from your bags%s. Item numbers and counts only: no character name.", n, n == 1 and "" or "s",
+  codeFrame.note:SetText(string.format("%d kind%s of item from your bags%s. Item numbers, counts and your auction house: no character name.", n, n == 1 and "" or "s",
     nBank > 0 and (" and " .. nBank .. " from the bank") or (withBank and "" or ". Add the bank with /bagcheck bank")))
   codeFrame:Show()
   codeFrame.box:SetFocus()

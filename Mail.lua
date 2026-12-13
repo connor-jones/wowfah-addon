@@ -65,7 +65,7 @@ local MAX_ATTACHMENTS = ATTACHMENTS_MAX_RECEIVE or 16
 
 -- returns the mail's details, or nil and true while the game is still loading it
 local function readMail(i)
-  local _, _, _, subject, money, _, _, itemCount = ns.Try(GetInboxHeaderInfo, i)
+  local _, _, _, subject, money, cod, _, itemCount, _, _, _, canReply = ns.Try(GetInboxHeaderInfo, i)
   if subject == nil then return nil end
   if RETRIEVING_DATA and subject == RETRIEVING_DATA then return nil, true end
   local invoiceType, itemName, _, bid, _, deposit, consignment, _, _, _, count = ns.Try(GetInboxInvoiceInfo, i)
@@ -73,6 +73,7 @@ local function readMail(i)
     subject = subject, money = money or 0, itemCount = itemCount or 0,
     invoiceType = invoiceType, itemName = itemName, bid = bid or 0,
     deposit = deposit or 0, consignment = consignment or 0, count = count or 0, qty = 0,
+    cod = tonumber(cod) or 0,
   }
   if m.itemCount > 0 then
     -- a mail can carry several stacks, and the slots are not always filled from the first
@@ -91,7 +92,9 @@ local function readMail(i)
     m.kind = "sale"
   elseif invoiceType == "buyer" then
     m.kind = "purchase"
-  elseif invoiceType == nil then
+  elseif invoiceType == nil and m.cod == 0 and not canReply then
+    -- told by its subject alone, so a player's mail must never pass for one: the auction house asks for no payment
+    -- on delivery and cannot be replied to, and a player's mail can always be replied to
     local expired = matchSubject(subject, AUCTION_EXPIRED_MAIL_SUBJECT)
     local removed = matchSubject(subject, AUCTION_REMOVED_MAIL_SUBJECT)
     if expired then m.kind, m.itemName = "expired", m.attName or expired

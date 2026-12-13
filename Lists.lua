@@ -47,7 +47,9 @@ function ns.ListAdd(text, qty, id)
   local lists, at = ns.Lists()
   local items = lists[at].items
   text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
-  id = id or tonumber(text:match("item:(%d+)")) or tonumber(text)
+  id = id or tonumber(text:match("item:(%d+)")) or tonumber(text:match("^%d+$"))
+  -- a whole item number and nothing else: "inf", "nan", "1e999" and the like are names to look up, not numbers
+  if id and not (id == math.floor(id) and id >= 1 and id < 2147483648) then id = nil end
   local name
   if not id then
     if #text < 2 then return nil, "Type at least two letters of a name." end

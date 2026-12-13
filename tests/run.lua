@@ -68,7 +68,8 @@ end
 local function nstacks(m) local n = 0; for _ in pairs(stacks(m)) do n = n + 1 end; return n end
 GetInboxHeaderInfo = function(i)
   local m = inbox[i]; if not m then return nil end
-  return nil, nil, m.sender or "Auction House", m.subject, m.money or 0, m.cod or 0, m.daysLeft or 29.5, nstacks(m)
+  return nil, nil, m.sender or "Auction House", m.subject, m.money or 0, m.cod or 0, m.daysLeft or 29.5, nstacks(m),
+    nil, nil, nil, m.sender ~= nil
 end
 GetInboxInvoiceInfo = function(i)
   local m = inbox[i]; if not (m and m.invoice) then return nil end
@@ -1243,8 +1244,8 @@ do
   fire("COMMODITY_SEARCH_RESULTS_UPDATED", asked[#asked - 1] == first and asked[#asked] or asked[#asked - 1])
   ns.ClearLooks()
   checked = ns._checked()
-  checked[4306] = checked[4306] or { other = 480 }
-  checked[3860] = checked[3860] or {}
+  checked["4306:0"] = checked["4306:0"] or { other = 480 }
+  checked["3860:0"] = checked["3860:0"] or {}
   local rows = ns.MyAuctionRows()
   check("my auctions: beaten comes after sold, with a price to relist at", rows[2].name .. " " .. rows[2].state .. " " .. rows[2].relist, "Silk Cloth beaten 479")
   check("my auctions: only yours listed", rows[3].state, "alone")
@@ -1918,6 +1919,18 @@ do
   check("import: a TradeSkillMaster group", added .. " " .. missed .. " " .. name, "2 0 Cloth")
   check("import: rubbish is refused", select(2, ns.ListImport("^^")):match("^That does not look like") ~= nil, true)
   check("import: nothing pasted is refused", select(2, ns.ListImport("  ")), "Paste a list first.")
+  do   -- pasted text is anybody's: a huge or odd one must cost nothing and add nothing odd
+    local keptL, keptA = WowfahLedgerDB.lists, WowfahLedgerDB.listAt
+    local t0 = os.clock()
+    local a = ns.ListImport("x^" .. string.rep(" ", 400000) .. "y^Silk Cloth")
+    check("import: 400,000 spaces are cut off, not chewed through", os.clock() - t0 < 1 and a == nil or a == 0, true)
+    local ids = {}
+    for i = 1, 5000 do ids[i] = "i:" .. (100000 + i) end
+    local added, missed = ns.ListImport("i:0,i:99999999999999999999,i:2589," .. table.concat(ids, ","))
+    check("import: no more lines than a list holds, and no impossible item numbers", (added or 0) + (missed or 0) <= 60, true)
+    check("list add: inf, nan and the like are not item numbers", tostring(ns.ListAdd("inf", 1)) .. tostring(ns.ListAdd("nan", 1)) .. tostring(ns.ListAdd("1e999", 1)) .. tostring(ns.ListAdd("0x10", 1)), "nilnilnilnil")
+    WowfahLedgerDB.lists, WowfahLedgerDB.listAt = keptL, keptA
+  end
 
   -- a notice when a scan finds something on your lists cheap
   WowfahLedgerDB.lists, WowfahLedgerDB.listAt = { { name = "Buy", items = { { id = 3860, qty = 10, name = "Mithril Bar" }, { id = 4306, qty = 5, name = "Silk Cloth" } } } }, 1
@@ -1944,6 +1957,13 @@ do
   }
   fire("MAIL_SHOW")
   check("auction mail: only the auction house's are counted", (ns.AuctionMail()), 3)
+  -- a player can title a mail like the auction house's and ask for payment on delivery: it is never touched
+  inbox[#inbox + 1] = { subject = "Auction expired: Mithril Bar", sender = "Jaina", cod = 990000, item = { name = "Rock", count = 1, id = 2589 } }
+  inbox[#inbox + 1] = { subject = "Auction expired: Mithril Bar", sender = "Jaina", item = { name = "Rock", count = 1, id = 2589 } }
+  inbox[#inbox + 1] = { subject = "Auction expired: Mithril Bar", cod = 5, item = { name = "Rock", count = 1, id = 2589 } }
+  check("auction mail: a player's mail dressed as an expired auction is not one", (ns.AuctionMail()), 3)
+  check("auction mail: nor is it read as an auction", tostring(ns._mail.readMail(#inbox - 2).kind) .. tostring(ns._mail.readMail(#inbox - 1).kind) .. tostring(ns._mail.readMail(#inbox).kind), "nilnilnil")
+  inbox[#inbox], inbox[#inbox - 1], inbox[#inbox - 2] = nil, nil, nil
   check("auction mail: not without a click", select(2, ns.OpenAuctionMail()), "collecting mail needs a click")
   C_Container.GetContainerNumFreeSlots = function() return 4 end
   local stopped
@@ -1973,7 +1993,21 @@ do
     [913] = { id = 4306, name = "Silk Cloth", qty = 1, each = 495, left = 7200, key = { itemID = 4306 } },
     [914] = { id = 3860, name = "Mithril Bar", qty = 5, each = 1000, left = 600, key = { itemID = 3860 } } }
   local checked = ns._checked()
-  checked[4306], checked[3860] = { other = 480, at = time() }, { other = 1100, at = time() }
+  checked["4306:0"], checked["3860:0"] = { other = 480, at = time() - 3600 }, { other = 1100, at = time() }
+  check("cancel queue: a check from an hour ago cancels nothing", #ns.CancelQueue(), 0)
+  checked["4306:0"].at = time()
+  ns.ownedNow[915] = { id = 4306, name = "Silk Cloth", qty = 2, each = 600, left = 7200, key = { itemID = 4306 }, bid = 100 }
+  check("cancel queue: an auction with a bid is never in it", #ns.CancelQueue(), 3)
+  ns.ownedNow[915] = nil
+  -- the same item with another suffix is another thing: a cheap one of another version does not make this one beaten
+  ns.ownedNow[916] = { id = 4306, name = "Silk Cloth of the Eagle", qty = 1, each = 900, left = 7200, key = { itemID = 4306, itemSuffix = 77 } }
+  check("cancel queue: another version's price says nothing about this one", #ns.CancelQueue(), 3)
+  checked["4306:77"] = { other = 800, at = time() }
+  check("cancel queue: its own version's price does", #ns.CancelQueue(), 4)
+  ns.ownedNow[916], checked["4306:77"] = nil, nil
+  C_AuctionHouse.GetCancelCost = function(id) return id == 911 and 25 or 0 end
+  check("cancel: one that costs gold to cancel is left to the game", select(2, ns.CancelNow(911, true)):sub(1, 25), "That auction has a bid, s")
+  C_AuctionHouse.GetCancelCost = nil
   check("cancel queue: the beaten ones, and only those", #ns.CancelQueue(), 3)
   check("cancel queue: not without a click", select(2, ns.CancelNext()), "cancelling needs a click")
   local r, left = ns.CancelNext(true)

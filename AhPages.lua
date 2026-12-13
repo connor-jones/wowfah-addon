@@ -9,8 +9,13 @@ local ROWS = 14
 -- ---------------------------------------------------------------------------------------------
 -- My auctions
 -- ---------------------------------------------------------------------------------------------
-local checked = {}          -- item id -> { other = cheapest listing that is not yours (or nil), at = when }
+local checked = {}          -- item and version -> { other = cheapest listing that is not yours (or nil), at = when }
 ns._checked = function() return checked end
+-- gear with a suffix is another thing with another price: each version is checked and judged apart
+local function versionOf(a)
+  return a.id .. ":" .. (type(a.key) == "table" and tonumber(a.key.itemSuffix) or 0)
+end
+ns.On("AUCTION_HOUSE_CLOSED", function() checked = {} end)
 
 -- your auctions as the game last gave them, with what the last check found for each
 -- -> { { auctionID, id, name, qty, each, left, state = "cheapest" | "beaten" | "alone" | nil, other, relist } } beaten first
@@ -18,8 +23,9 @@ function ns.MyAuctionRows()
   local out = {}
   for auctionID, a in pairs(ns.ownedNow or {}) do
     do
-      local c = checked[a.id]
-      local r = { auctionID = auctionID, id = a.id, name = a.name, qty = a.qty, each = a.each, left = a.left, key = a.key }
+      local c = checked[versionOf(a)]
+      local r = { auctionID = auctionID, id = a.id, name = a.name, qty = a.qty, each = a.each, left = a.left, key = a.key,
+        bid = a.bid or 0, checkedAt = c and c.at or nil }
       if a.sold then r.state = "sold"
       elseif c then
         r.other = c.other
@@ -52,13 +58,14 @@ end
 function ns.CheckAuctions(tick)
   local seen, n = {}, 0
   for _, a in pairs(ns.ownedNow or {}) do
-    if not a.sold and a.id and a.id > 0 and not seen[a.id] then
-      seen[a.id] = true
-      local id = a.id
-      if ns.LookKey(id, a.key, function(ladder)
-        if ladder then checked[id] = { other = ladder.other and ladder.other.price or nil, at = time() } end
+    local version = a.id and versionOf(a)
+    if not a.sold and a.id and a.id > 0 and not seen[version] then
+      seen[version] = true
+      if ns.LookKey(a.id, a.key, function(ladder)
+        -- listings of other versions only (ladder.versions == "other") say nothing about this one being undercut
+        if ladder then checked[version] = { other = ladder.versions ~= "other" and ladder.other and ladder.other.price or nil, at = time() } end
         if tick then pcall(tick) end
-      end) then n = n + 1 end
+      end, nil, true) then n = n + 1 end
     end
   end
   return n
@@ -71,6 +78,9 @@ function ns.CancelNow(auctionID, clicked)
   if C_AuctionHouse.CanCancelAuction and ns.Try(C_AuctionHouse.CanCancelAuction, auctionID) == false then
     return nil, "The game will not cancel that one (it may have a bid on it)."
   end
+  -- an auction with a bid costs gold to cancel, and the game's own screen asks first: that one is left to the game
+  local cost = C_AuctionHouse.GetCancelCost and tonumber(ns.Try(C_AuctionHouse.GetCancelCost, auctionID)) or 0
+  if cost > 0 then return nil, "That auction has a bid, so cancelling it costs gold. Cancel it in the game's own Auctions tab." end
   C_AuctionHouse.CancelAuction(auctionID)
   return "cancelled"
 end
@@ -208,7 +218,7 @@ local function buildMine(page)
   end
   f.cancelNext = ns.Button(f, "Cancel next undercut", 160, nextOne)
   f.cancelNext:SetPoint("RIGHT", f.check, "LEFT", -8, 0)
-  ns._mineNext = function() if f:IsShown() then nextOne() end end
+  ns._mineNext = function() if f:IsVisible() then nextOne() end end
   local paint = f.paint
   function f.paint()
     paint()

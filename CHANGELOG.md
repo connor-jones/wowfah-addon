@@ -2,6 +2,10 @@
 
 ## 1.4.0
 
+- Safer: collecting auction mail never touches a mail that asks for payment on delivery or that a player sent,
+  whatever its subject says. "Cancel next undercut" only acts on a price check made in the last ten minutes, never
+  cancels an auction that has a bid, and judges gear against its own version (suffix) only. The key for the next
+  action only works on the page in view. A pasted list is cut to a sensible length before it is read.
 - New: **item tooltips in your game's language**. The wowfah lines on a tooltip are now in German, French, Spanish,
   Brazilian Portuguese, Korean or Traditional Chinese when the game is. The windows are still in English.
 - New: **Worth**, a tab in the ledger. Everything you have on every character: gold, and what the tradeable things

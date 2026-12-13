@@ -215,11 +215,13 @@ end
 -- "You receive loot: [Item]x3." in the game's own words, whatever its language
 local function lootPatterns()
   local out = {}
-  local formats = { LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_PUSHED_SELF_MULTIPLE, LOOT_ITEM_SELF, LOOT_ITEM_PUSHED_SELF }
-  for i = 1, 4 do                    -- by number: one the game does not have must not hide the ones after it
+  -- only what was looted: the "pushed" lines (You receive item) are also what a vendor, a quest or a trade gives
+  local formats = { LOOT_ITEM_SELF_MULTIPLE, LOOT_ITEM_SELF }
+  for i = 1, 2 do                    -- by number: one the game does not have must not hide the ones after it
     local fmt = formats[i]
     if type(fmt) == "string" and fmt ~= "" then
-      local p = fmt:gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
+      -- some languages number their parts (%1$s): the number is dropped before the line becomes a pattern
+      local p = fmt:gsub("%%%d+%$", "%%"):gsub("([%^%$%(%)%.%[%]%*%+%-%?])", "%%%1"):gsub("%%s", "(.+)"):gsub("%%d", "(%%d+)")
       out[#out + 1] = "^" .. p .. "$"
     end
   end
