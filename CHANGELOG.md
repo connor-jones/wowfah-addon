@@ -2,6 +2,9 @@
 
 ## 1.4.0
 
+- Fixed: **the line at a vendor was half hidden** behind the Merchant and Buyback tabs. It now sits under the tabs
+  and is as wide as its words. It has a close button (gone until you next log in) and its own switch in Settings:
+  "At a vendor, show what my junk sells for and what should go to auction".
 - Safer: collecting auction mail never touches a mail that asks for payment on delivery or that a player sent,
   whatever its subject says. "Cancel next undercut" only acts on a price check made in the last ten minutes, never
   cancels an auction that has a bid, and judges gear against its own version (suffix) only. The key for the next

@@ -130,6 +130,8 @@ ns.SETTINGS = {
     set = function(on) if ns.ShowOverlay then ns.ShowOverlay(on) end end },
   { label = "Show prices on item tooltips and when I post an auction",
     get = function() return ns.db.tips and true or false end, set = function(on) ns.db.tips = on end },
+  { label = "At a vendor, show what my junk sells for and what should go to auction",
+    get = function() return ns.db.vendorLine ~= false end, set = function(on) ns.db.vendorLine = on end },
   { label = "Show what is worth posting beside the auction house",
     get = function() return ns.db.postPanel ~= false end, set = function(on) if ns.ShowPostPanel then ns.ShowPostPanel(on) end end },
   { label = "A sound and a notice when one of my auctions sells",

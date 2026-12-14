@@ -142,20 +142,60 @@ local function vendorText()
 end
 ns._vendorText = vendorText
 
+-- Where the line sits: under the vendor window's own tabs (Merchant, Buyback), which hang below the window and used
+-- to cover it. -> the frame to hang from, and how far below it
+local function vendorAnchor()
+  local tab = _G.MerchantFrameTab1
+  if type(tab) == "table" and tab.IsShown and tab:IsShown() then return tab, -2 end
+  return MerchantFrame, -2
+end
+ns._vendorAnchor = vendorAnchor
+
+local closedFor = false          -- the player closed the line: it stays away until the next login
+-- the line is wanted: hints are on, its own switch is on, and it was not closed this sitting
+local function vendorWanted()
+  return ns.db and ns.db.tips and ns.db.vendorLine ~= false and not closedFor and true or false
+end
+ns._vendorWanted = vendorWanted
+ns._vendorClose = function() closedFor = true; if strip then strip:Hide() end end
+
 local function showStrip()
-  if not (ns.db and ns.db.tips and MerchantFrame) then return end
+  if not MerchantFrame then return end
+  if not vendorWanted() then
+    if strip then strip:Hide() end
+    return
+  end
   if not strip then
     strip = CreateFrame("Frame", nil, MerchantFrame)
     strip:SetSize(330, 22)
-    strip:SetPoint("TOPLEFT", MerchantFrame, "BOTTOMLEFT", 4, -2)
     ns.Flat(strip, ns.C.bg, ns.C.line)
     strip.text = ns.Text(strip, "small")
     strip.text:SetPoint("LEFT", 8, 0)
+    strip.close = CreateFrame("Button", nil, strip)
+    strip.close:SetSize(18, 18)
+    strip.close:SetPoint("RIGHT", -2, 0)
+    strip.close.label = ns.Text(strip.close, "small")
+    strip.close.label:SetPoint("CENTER")
+    strip.close.label:SetText("x")
+    strip.close:SetScript("OnClick", ns._vendorClose)
+    strip.close:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+      GameTooltip:SetText("Hide this line until you next log in.\nTo switch it off for good: /wowfah, Settings.", 1, 1, 1, 1, true)
+      GameTooltip:Show()
+    end)
+    strip.close:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   end
+  local to, down = vendorAnchor()
+  strip:ClearAllPoints()
+  strip:SetPoint("TOPLEFT", to, "BOTTOMLEFT", to == MerchantFrame and 4 or 0, down)
   local text = vendorText()
   strip.text:SetText(text)
+  local wide = strip.text.GetStringWidth and tonumber(strip.text:GetStringWidth())
+  if wide and wide > 0 then strip:SetWidth(math.max(160, wide + 36)) end       -- as wide as its words, so none are cut off
   if text == "" then strip:Hide() else strip:Show() end
 end
+ns._vendorStrip = function() return strip end
 
 local atVendor = false
 local function opened() atVendor = true; pcall(showStrip) end

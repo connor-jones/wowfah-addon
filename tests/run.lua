@@ -796,7 +796,7 @@ fire("PLAYER_REGEN_DISABLED")
 check("hidden in a fight", panel:IsShown(), false)
 fire("PLAYER_REGEN_ENABLED")
 check("back after it", panel:IsShown(), true)
-check("settings: one list for both screens", #ns.SETTINGS, 9)
+check("settings: one list for both screens", #ns.SETTINGS, 10)
 
 -- write the saved file the way the game would, for the website's parser tests
 local function dump(v, indent)
@@ -2222,6 +2222,41 @@ do
   ns.SetLocale("enUS")
   check("languages: back to English", ns.Ago(now - 7200), english)
   check("languages: every language named has a column", (function() for _, c in pairs(columns) do if c < 1 or c > 6 then return false end end return true end)(), true)
+end
+
+
+-- ---- the line at a vendor: under the window's tabs, with a switch of its own and a way to close it (14 December 2026) ----
+do
+  local keptTips, keptLine, keptFrame, keptTab = WowfahLedgerDB.tips, WowfahLedgerDB.vendorLine, MerchantFrame, MerchantFrameTab1
+  MerchantFrame = CreateFrame("Frame")
+  MerchantFrameTab1 = nil
+  local to, down = ns._vendorAnchor()
+  check("vendor line: with no tabs it hangs from the window", tostring(to == MerchantFrame) .. " " .. down, "true -2")
+  MerchantFrameTab1 = CreateFrame("Button"); MerchantFrameTab1:Show()
+  to = ns._vendorAnchor()
+  check("vendor line: with tabs it hangs under them, not behind them", to == MerchantFrameTab1, true)
+  MerchantFrameTab1:Hide()
+  check("vendor line: hidden tabs do not count", (ns._vendorAnchor()) == MerchantFrame, true)
+  WowfahLedgerDB.tips, WowfahLedgerDB.vendorLine = true, nil
+  check("vendor line: on unless switched off", ns._vendorWanted(), true)
+  WowfahLedgerDB.vendorLine = false
+  check("vendor line: its own switch turns it off", ns._vendorWanted(), false)
+  WowfahLedgerDB.vendorLine = true
+  WowfahLedgerDB.tips = false
+  check("vendor line: off with the other hints", ns._vendorWanted(), false)
+  WowfahLedgerDB.tips = true
+  local found
+  for _, s in ipairs(ns.SETTINGS) do if s.label:find("At a vendor", 1, true) then found = s end end
+  check("vendor line: the switch is in the settings", found ~= nil and found.get(), true)
+  found.set(false)
+  check("vendor line: the settings switch is the one the line reads", ns._vendorWanted(), false)
+  found.set(true)
+  fire("MERCHANT_SHOW")
+  ns._vendorClose()
+  check("vendor line: closed stays closed for the sitting", ns._vendorWanted(), false)
+  fire("MERCHANT_SHOW")
+  check("vendor line: opening another vendor does not bring it back", (ns._vendorStrip() and ns._vendorStrip().shown) and true or false, false)
+  WowfahLedgerDB.tips, WowfahLedgerDB.vendorLine, MerchantFrame, MerchantFrameTab1 = keptTips, keptLine, keptFrame, keptTab
 end
 
 print(("%d passed, %d failed"):format(passed, failed))
