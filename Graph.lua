@@ -9,14 +9,14 @@ function ns.GraphSeries(id)
   if days then
     local out = {}
     for _, v in ipairs(days) do if type(v) == "number" and v > 0 then out[#out + 1] = v end end
-    if #out >= 2 then return out, #out .. " days, market price" end
+    if #out >= 2 then return out, #out .. " days, market" end
   end
   local seen = ns.Memory and ns.Memory(id) or {}
   if #seen >= 2 then
     local out = {}
     for _, p in ipairs(seen) do out[#out + 1] = p.p end
     local span = math.max(1, math.floor((seen[#seen].t - seen[1].t) / 86400 + 0.5))
-    return out, "lowest you have seen, over " .. span .. (span == 1 and " day" or " days")
+    return out, span .. (span == 1 and " day" or " days") .. ", lowest seen"         -- short: it shares a line with the high
   end
   return nil
 end

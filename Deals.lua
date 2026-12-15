@@ -137,6 +137,7 @@ function ns.BuildDeals(page, overlay, ROWS)
         local icon = ns.RowIcon and ns.RowIcon(r)
         if icon then row.icon:SetTexture(icon); row.icon:Show() else row.icon:Hide() end
         row.name:SetText(r.name .. "  x" .. r.qty)
+        if r.id then ns.PaintName(row.name, r.id) end
         row.mid:SetText(string.format("%s each, market %s (%d%% under), %s", ns.Coins(r.low), ns.Coins(r.market), r.off, ns.Pace(r.sold) or ""))
         ns.Colour(row.mid, C.dim)
         ns.Colour(row.name, stale and C.dim or C.text)

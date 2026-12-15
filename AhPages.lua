@@ -175,6 +175,7 @@ local function buildMine(page)
         local icon = ns.RowIcon and ns.RowIcon(r)
         if icon then row.icon:SetTexture(icon); row.icon:Show() else row.icon:Hide() end
         row.name:SetText(r.name .. (r.qty > 1 and (" x" .. r.qty) or ""))
+        ns.PaintName(row.name, r.id)
         local state = ""
         if r.state == "collected" then state = "sold " .. ns.Ago(r.at) .. ", " .. ns.Coins(r.gross - r.cut) .. " collected"
         elseif r.state == "sold" then state = "sold: " .. ns.Coins(r.each * r.qty * ns.Keep()) .. " is in your mail"

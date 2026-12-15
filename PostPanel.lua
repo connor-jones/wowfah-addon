@@ -136,6 +136,7 @@ local function refresh()
     line.row = r
     if r then
       line.name:SetText(r.name .. (r.qty > 1 and (" x" .. r.qty) or ""))
+      ns.PaintName(line.name, r.id, r.quality)
       local low = ns.LiveKnown(r.id) and ns.LivePrice(r.id)
       if ns.LiveKnown(r.id) then
         line.value:SetText(low and ("live " .. ns.Coins(low)) or "none listed")
@@ -431,7 +432,8 @@ function ns.SellPick(page, row, again)
   box.item, box.want, box.reload = row, nil, nil
   if not again then box.keepQty = nil; box.status:SetText("") end
   box.duration = ns.db.sellLength or box.duration
-  box.title:SetText(row.name .. (row.qty > 1 and ("   x" .. row.qty .. " in your bags") or ""))
+  box.title:SetText(row.name .. (row.qty > 1 and ("   x" .. row.qty) or ""))
+  ns.PaintName(box.title, row.id, row.quality)
   local icon = ns.RowIcon and ns.RowIcon(row)
   if icon then box.icon:SetTexture(icon); box.icon:Show() else box.icon:Hide() end
   for i = 1, #box.ladder do box.ladder[i]:SetText("") end
@@ -486,8 +488,12 @@ function ns.BuildSell(page)
   box.icon:SetTexCoord(0.08, 0.92, 0.08, 0.92)
   box.title = ns.Text(box, "body")
   box.title:SetPoint("TOPLEFT", 42, -6)
+  box.title:SetWidth(212)                    -- the three buttons to its right start where this ends
+  box.title:SetWordWrap(false)
   box.facts = ns.Text(box, "small", C.dim)
-  box.facts:SetPoint("TOPLEFT", 42, -22)
+  box.facts:SetPoint("TOPLEFT", 42, -24)
+  box.facts:SetWidth(540)
+  box.facts:SetWordWrap(false)
   local back = ns.Button(box, "Back to the list", 110, function()
     box.item, box.want, box.reload = nil, nil, nil
     ns.HideListings(box)
@@ -495,6 +501,7 @@ function ns.BuildSell(page)
     if page.help then page.help:Show() end
     pcall(ns.RefreshPostPanel)
   end)
+  back:SetHeight(18)
   back:SetPoint("TOPRIGHT", -6, -6)
 
   local head = ns.Text(box, "label")
@@ -511,10 +518,10 @@ function ns.BuildSell(page)
     box.ladder[i]:SetPoint("TOPLEFT", 8, -46 - i * 15)
   end
   box.graph = ns.Graph(box, 250, 96)
-  box.graph:SetPoint("TOPRIGHT", -6, -42)
+  box.graph:SetPoint("TOPRIGHT", -6, -44)
 
   local post = ns.Text(box, "label")
-  post:SetPoint("TOPLEFT", 8, -152)
+  post:SetPoint("TOPLEFT", 8, -156)
   post:SetText("POST IT")
   local function changed(_, user)
     if not user then return end
@@ -657,7 +664,7 @@ function ns.BuildSell(page)
   ns._sellBox, ns._postClick = box, function() if box.post.onClick then box.post.onClick(box.post) end end
 
   -- a rule for this one item: the least you will take for it, and the pricing it always gets
-  box.floor = ns.Button(box, "Least: none", 124, function()
+  box.floor = ns.Button(box, "Least: none", 106, function()
     local id = box.item and box.item.id
     if not id then return end
     local rule = ns.Rule(id)
@@ -672,9 +679,10 @@ function ns.BuildSell(page)
     end
     pcall(box.paintRule)
   end)
+  -- one row with Back to the list, above the facts line and the graph, so nothing sits on top of anything
   box.floor:SetHeight(18)
-  box.floor:SetPoint("TOPRIGHT", -122, -9)
-  box.rulePick = ns.Button(box, "Pricing: usual", 124, function()
+  box.floor:SetPoint("TOPRIGHT", -230, -6)
+  box.rulePick = ns.Button(box, "Pricing: usual", 106, function()
     local id = box.item and box.item.id
     if not id then return end
     local key = ns.RulePickNext(id)
@@ -684,7 +692,7 @@ function ns.BuildSell(page)
     if box.item then ns.SellPick(page, box.item, true) end
   end)
   box.rulePick:SetHeight(18)
-  box.rulePick:SetPoint("TOPRIGHT", -122, -29)
+  box.rulePick:SetPoint("TOPRIGHT", -120, -6)
   function box.paintRule()
     local rule = box.item and ns.Rule(box.item.id)
     box.floor.label:SetText(rule and rule.floor and ("Least: " .. ns.Coins(rule.floor)) or "Least: none")

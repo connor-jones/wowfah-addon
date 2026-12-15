@@ -207,6 +207,7 @@ function ns.BuildLists(page, overlay, ROWS)
         local icon = ns.RowIcon and ns.RowIcon(r)
         if icon then row.icon:SetTexture(icon); row.icon:Show() else row.icon:Hide() end
         row.name:SetText(r.name .. "  x" .. r.want)
+        if r.id then ns.PaintName(row.name, r.id) end
         local held = {}
         if r.have > 0 then held[#held + 1] = "have " .. r.have end
         if r.mail > 0 then held[#held + 1] = r.mail .. " in the mail" end

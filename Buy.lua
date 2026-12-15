@@ -200,6 +200,7 @@ function ns.BuildBuy(page, overlay)
         local icon = ns.RowIcon and ns.RowIcon(e)
         if icon then row.icon:SetTexture(icon); row.icon:Show() else row.icon:Hide() end
         row.name:SetText(e.name)
+        if e.id then ns.PaintName(row.name, e.id) end
         if ns.LiveKnown(e.id) then                 -- the game has just said what the lowest listing is
           local low = ns.LivePrice(e.id)
           local mark = ns.PriceMark(low, e.market)

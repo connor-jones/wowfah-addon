@@ -122,6 +122,26 @@ function ns.Colour(t, colour)
   t:SetTextColor(colour[1], colour[2], colour[3])
 end
 
+-- An item's name in the colour of its rarity, as the game shows it in the bags: green, blue, purple. Common (white)
+-- and unknown items keep the addon's own text colour, so the lists stay calm and the good things stand out.
+-- -> { r, g, b }
+function ns.QualityColour(id, quality)
+  if quality == nil and id and id > 0 then
+    quality = C_Item and C_Item.GetItemQualityByID and ns.Try(C_Item.GetItemQualityByID, id)
+    if quality == nil then
+      local get = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+      if get then quality = select(3, ns.Try(get, id)) end
+    end
+  end
+  quality = tonumber(quality)
+  if not quality or quality == 1 then return C.text end
+  local c = type(ITEM_QUALITY_COLORS) == "table" and ITEM_QUALITY_COLORS[quality]
+  if type(c) == "table" and c.r then return { c.r, c.g, c.b } end
+  local own = { [0] = { 0.62, 0.62, 0.62 }, [2] = { 0.12, 1, 0 }, [3] = { 0, 0.44, 0.87 }, [4] = { 0.64, 0.21, 0.93 }, [5] = { 1, 0.5, 0 } }
+  return own[quality] or C.text
+end
+function ns.PaintName(t, id, quality) ns.Colour(t, ns.QualityColour(id, quality)) end
+
 -- every on and off choice the addon has, in one list, so the ledger's Settings panel and the game's Options page
 -- always offer the same ones
 ns.SETTINGS = {

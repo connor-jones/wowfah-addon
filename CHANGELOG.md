@@ -2,6 +2,10 @@
 
 ## 1.4.0
 
+- Better: **item names take their rarity colour** in the auction house lists (Sell, Buy, Lists, My auctions, Deals)
+  and in the Sell box, so green, blue and purple things stand out as they do in your bags.
+- Fixed: in the Sell box the "Least" and "Pricing" buttons no longer sit on top of the facts line and the graph;
+  they share one row with "Back to the list". The graph's two labels no longer run into each other.
 - Fixed: **the line at a vendor was half hidden** behind the Merchant and Buyback tabs. It now sits under the tabs
   and is as wide as its words. It has a close button (gone until you next log in) and its own switch in Settings:
   "At a vendor, show what my junk sells for and what should go to auction".

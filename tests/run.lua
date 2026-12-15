@@ -1108,10 +1108,10 @@ do
   check("memory: twenty four points at most, oldest dropped", #mem .. " " .. mem[#mem].p, "24 430")
   check("memory: one short line of text an item", type(WowfahLedgerDB.seen[4306]), "string")
   local series, label = ns.GraphSeries(4306)
-  check("graph: what you have seen, when the Sync app brings no history", #series .. " " .. tostring(label:match("^lowest you have seen") ~= nil), "24 true")
+  check("graph: what you have seen, when the Sync app brings no history", #series .. " " .. tostring(label:match("lowest seen$") ~= nil), "24 true")
   WowfahPrices.h = { [4306] = { 250, 260, 255, 270 } }
   series, label = ns.GraphSeries(4306)
-  check("graph: the synced days come first", #series .. " " .. label, "4 4 days, market price")
+  check("graph: the synced days come first", #series .. " " .. label, "4 4 days, market")
   check("graph: nothing to draw for one point", ns.GraphSeries(3860), nil)
   local xy, lo, hi = ns.GraphXY({ 10, 30, 20 }, 100, 50, 0)
   check("graph: points spread across the box", xy[1][1] .. " " .. xy[2][1] .. " " .. xy[3][1] .. " " .. xy[1][2] .. " " .. xy[2][2], "0 50 100 0 50")
@@ -2257,6 +2257,31 @@ do
   fire("MERCHANT_SHOW")
   check("vendor line: opening another vendor does not bring it back", (ns._vendorStrip() and ns._vendorStrip().shown) and true or false, false)
   WowfahLedgerDB.tips, WowfahLedgerDB.vendorLine, MerchantFrame, MerchantFrameTab1 = keptTips, keptLine, keptFrame, keptTab
+end
+
+
+-- ---- what the player's own computer has kept must survive a new version: price history, rules, lists (15 December 2026) ----
+do
+  local db = WowfahLedgerDB
+  db.seen = db.seen or {}
+  db.seen[987654] = "10:500 11:520 12:480"
+  local before = { seen = db.seen[987654], events = #(db.events or {}), lists = db.lists, rules = db.rules, gold = db.gold }
+  fire("ADDON_LOADED", "WowfahLedger")
+  fire("PLAYER_LOGIN")
+  local after = WowfahLedgerDB
+  check("kept data: the saved table is the same one after loading again", after == db, true)
+  check("kept data: price history seen on this computer is untouched", after.seen[987654], before.seen)
+  check("kept data: it still draws as a graph", #ns.Memory(987654) .. " " .. tostring((select(2, ns.GraphSeries(987654))):match("lowest seen$") ~= nil), "3 true")
+  check("kept data: ledger events, lists and rules are the same", (#(after.events or {}) == before.events) and after.lists == before.lists and after.rules == before.rules, true)
+  after.seen[987654] = nil
+  -- rarity colours: common stays the addon's own text colour, better things take the game's colour
+  ITEM_QUALITY_COLORS = { [2] = { r = 0.1, g = 1, b = 0 }, [4] = { r = 0.6, g = 0.2, b = 0.9 } }
+  check("rarity: common keeps the text colour", ns.QualityColour(1, 1) == ns.C.text, true)
+  check("rarity: uncommon is the game's green", table.concat(ns.QualityColour(1, 2), " "), "0.1 1 0")
+  check("rarity: epic is the game's purple", table.concat(ns.QualityColour(1, 4), " "), "0.6 0.2 0.9")
+  ITEM_QUALITY_COLORS = nil
+  check("rarity: without the game's table there is still a colour", #ns.QualityColour(1, 3), 3)
+  check("rarity: an unknown item keeps the text colour", ns.QualityColour(nil, nil) == ns.C.text, true)
 end
 
 print(("%d passed, %d failed"):format(passed, failed))
