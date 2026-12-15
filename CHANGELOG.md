@@ -2,6 +2,9 @@
 
 ## 1.4.0
 
+- Fixed: **the Buy search found nothing without the Sync price list.** It only knew the names in that list and in
+  your own ledger. Now press Enter and it asks the auction house itself for the name, so any item listed can be
+  found; the names it learns are remembered for the sitting.
 - Better: **item names take their rarity colour** in the auction house lists (Sell, Buy, Lists, My auctions, Deals)
   and in the Sell box, so green, blue and purple things stand out as they do in your bags.
 - Fixed: in the Sell box the "Least" and "Pricing" buttons no longer sit on top of the facts line and the graph;

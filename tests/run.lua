@@ -2284,5 +2284,36 @@ do
   check("rarity: an unknown item keeps the text colour", ns.QualityColour(nil, nil) == ns.C.text, true)
 end
 
+
+-- ---- Buy: a name the price list does not know is asked of the auction house itself (15 December 2026) ----
+do
+  local keptSend, keptGet, keptInfo, keptAfter = C_AuctionHouse.SendBrowseQuery, C_AuctionHouse.GetBrowseResults, C_AuctionHouse.GetItemKeyInfo, C_Timer and C_Timer.After
+  local sent = {}
+  C_AuctionHouse.SendBrowseQuery = function(q) sent[#sent + 1] = q end
+  C_AuctionHouse.GetBrowseResults = function() return {
+    { itemKey = { itemID = 771001, itemSuffix = 0 }, minPrice = 2500, totalQuantity = 4 },
+    { itemKey = { itemID = 771001, itemSuffix = 12 }, minPrice = 2100, totalQuantity = 1 },
+    { itemKey = { itemID = 771002 }, minPrice = 90000, totalQuantity = 2 },
+    { itemKey = { itemID = 0 }, minPrice = 1, totalQuantity = 1 } } end
+  C_AuctionHouse.GetItemKeyInfo = function(key) return { itemName = key.itemID == 771001 and "Simple Kilt" or "Kilt of the Atoner" } end
+  if C_Timer then C_Timer.After = function() end end
+  check("buy search: a name nothing knows finds nothing by itself", #(ns.BuySearch("kilt")), 0)
+  check("buy search: too short a name is not sent", ns.BuyAskGame("k"), false)
+  local got
+  check("buy search: Enter sends the name to the auction house", ns.BuyAskGame("  Kilt ", function(rows) got = rows end), true)
+  check("buy search: as one browse by name", #sent .. " " .. tostring(sent[1].searchString), "1 kilt")
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check("buy search: versions of one item are one line, at its lowest price", got and (#got .. " " .. got[1].name .. " " .. got[1].low .. " " .. got[1].qty), "2 Simple Kilt 2100 5")
+  local rows, kind = ns.BuySearch("kilt")
+  check("buy search: the answer fills the search column", #rows .. " " .. kind .. " " .. rows[2].name, "2 game Kilt of the Atoner")
+  check("buy search: with the live price the game gave", (ns.LivePrice(771001)), 2100)
+  check("buy search: the names are known from then on", #ns.FindItems("simple kilt", 5), 1)
+  check("buy search: the same name is not asked twice", ns.BuyGameKnown("KILT") ~= nil, true)
+  fire("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED")
+  check("buy search: a later browse by something else is not taken for an answer", #sent, 1)
+  C_AuctionHouse.SendBrowseQuery, C_AuctionHouse.GetBrowseResults, C_AuctionHouse.GetItemKeyInfo = keptSend, keptGet, keptInfo
+  if C_Timer then C_Timer.After = keptAfter end
+end
+
 print(("%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)

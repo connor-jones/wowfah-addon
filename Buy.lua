@@ -136,6 +136,65 @@ local function recall(id, name)
   for i = #list, 13, -1 do list[i] = nil end
 end
 
+-- ---- asking the auction house itself for a name ----
+-- The search column knows the names in the Sync price list and in your own ledger. With no price list (or for an
+-- item in neither) it knows nothing, so Enter asks the game: one browse by name, the search its own Buy tab makes.
+-- Only ever after a key press. What comes back is remembered for the sitting.
+local gameFound, gameAsk = {}, nil          -- text -> rows; the question in the air { text, done, at }
+
+function ns.BuyGameKnown(text) return gameFound[(text or ""):lower()] end
+
+local function gameAnswer()
+  local a = gameAsk
+  if not a then return end
+  local results = C_AuctionHouse and C_AuctionHouse.GetBrowseResults and ns.Try(C_AuctionHouse.GetBrowseResults)
+  if type(results) ~= "table" then return end
+  gameAsk = nil
+  local by, rows = {}, {}
+  for _, r in ipairs(results) do
+    local key = r.itemKey
+    local id = type(key) == "table" and tonumber(key.itemID)
+    if id and id > 0 then
+      local row = by[id]
+      if not row then
+        local info = C_AuctionHouse.GetItemKeyInfo and ns.Try(C_AuctionHouse.GetItemKeyInfo, key)
+        local name = (type(info) == "table" and info.itemName) or ns.ItemName(id)
+        row = { id = id, name = name, low = nil, qty = 0 }
+        by[id] = row
+        rows[#rows + 1] = row
+        ns.LearnName(id, name)
+      end
+      local low = tonumber(r.minPrice)
+      if low and low > 0 and (not row.low or low < row.low) then row.low = low end
+      row.qty = row.qty + (tonumber(r.totalQuantity) or 0)
+    end
+    if #rows >= 40 then break end
+  end
+  for _, row in ipairs(rows) do ns.NoteLive(row.id, row.low, row.qty) end        -- the lowest listing, as the game has just said
+  gameFound[a.text] = rows
+  if a.done then pcall(a.done, rows) end
+end
+ns.On("AUCTION_HOUSE_BROWSE_RESULTS_UPDATED", function() pcall(gameAnswer) end)
+
+-- Ask the game for items by name. done(rows or nil) when it answers or gives up. -> true if the question was sent
+function ns.BuyAskGame(text, done)
+  text = tostring(text or ""):lower():match("^%s*(.-)%s*$")
+  if #text < 2 or #text > 60 then return false end
+  if not (C_AuctionHouse and C_AuctionHouse.SendBrowseQuery and C_AuctionHouse.GetBrowseResults) then return false end
+  local order = Enum and Enum.AuctionHouseSortOrder and Enum.AuctionHouseSortOrder.Price or 4
+  local ask = { text = text, done = done, at = time() }
+  gameAsk = ask
+  local ok = pcall(C_AuctionHouse.SendBrowseQuery, { searchString = text, sorts = { { sortOrder = order, reverseSort = false } },
+    filters = {}, itemClassFilters = {} })
+  if not ok then gameAsk = nil; return false end
+  if C_Timer and C_Timer.After then
+    C_Timer.After(6, function()
+      if gameAsk == ask then gameAsk = nil; if done then pcall(done, nil) end end
+    end)
+  end
+  return true
+end
+
 -- rows for the search column: matches for what is typed, or what was looked at last
 function ns.BuySearch(text)
   text = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -146,7 +205,15 @@ function ns.BuySearch(text)
     for _, e in ipairs(ns.BuyRecent()) do out[#out + 1] = { id = e.id, name = e.name, market = (ns.SitePrice(e.id)) } end
     return out, "recent"
   end
-  return ns.FindItems(text:lower(), 12), "found"
+  local rows, have = ns.FindItems(text:lower(), 12), {}
+  for _, r in ipairs(rows) do have[r.id] = true end
+  local game = gameFound[text:lower()]
+  if game then                                     -- what the auction house itself found, after what was already known
+    for _, g in ipairs(game) do
+      if not have[g.id] and #rows < 13 then rows[#rows + 1] = { id = g.id, name = g.name, market = (ns.SitePrice(g.id)) }; have[g.id] = true end
+    end
+  end
+  return rows, game and "game" or "found"
 end
 
 -- ---- the page ----
@@ -191,8 +258,10 @@ function ns.BuildBuy(page, overlay)
   end
   local function search()
     local rows, kind = ns.BuySearch(f.box:GetText())
-    f.hint:SetText(kind == "recent" and (#rows > 0 and "LOOKED AT LATELY" or "Type a name, or shift-click an item into the box.")
-      or (#rows == 0 and "No item called that is known yet." or "MATCHES, BEST SELLERS FIRST"))
+    f.hint:SetText(f.asking and "Asking the auction house"
+      or kind == "recent" and (#rows > 0 and "LOOKED AT LATELY" or "Type a name and press Enter, or shift-click an item in.")
+      or kind == "game" and (#rows == 0 and "The auction house has nothing called that." or "ON THE AUCTION HOUSE NOW")
+      or (#rows == 0 and "Press Enter to search the auction house." or "MATCHES. ENTER SEARCHES THE AUCTION HOUSE"))
     for i, row in ipairs(f.found) do
       local e = rows[i]
       row.e = e
@@ -234,10 +303,20 @@ function ns.BuildBuy(page, overlay)
     if now == true then ask() elseif C_Timer and C_Timer.After then C_Timer.After(0.7, ask) else ask() end
   end
   f.Live = live
-  f.box:SetScript("OnTextChanged", function() pcall(search); pcall(live) end)
+  f.box:SetScript("OnTextChanged", function() f.asking = nil; pcall(search); pcall(live) end)
   f.box:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   f.box:SetScript("OnEnterPressed", function(self)
-    local rows = ns.BuySearch(self:GetText())
+    local text = tostring(self:GetText() or ""):gsub("^%s+", ""):gsub("%s+$", "")
+    local rows, kind = ns.BuySearch(text)
+    -- the first Enter asks the auction house for the name (once for each thing typed); after that Enter opens the first match
+    if kind == "found" and #text >= 2 and not ns.BuyGameKnown(text) then
+      local sent = ns.BuyAskGame(text, function(found)
+        f.asking = nil
+        pcall(search)
+        if not found then f.hint:SetText("The auction house did not answer. Press Enter to try again.") end
+      end)
+      if sent then f.asking = true; pcall(search); return end
+    end
     if rows[1] then f.Pick(rows[1].id, rows[1].name) end
     self:ClearFocus()
   end)

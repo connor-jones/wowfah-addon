@@ -100,6 +100,14 @@ function ns.Flip(itemID, each, n)
 end
 
 -- items whose name holds the text, the ones that sell most first
+-- a name the game has just told us (an auction house search by name): the search knows it from now on
+function ns.LearnName(id, name)
+  if type(id) == "number" and type(name) == "string" and name ~= "" then
+    index[id] = name:lower()
+    named[id] = name
+  end
+end
+
 function ns.FindItems(text, limit)
   local out = {}
   text = (text or ""):lower():match("^%s*(.-)%s*$")
